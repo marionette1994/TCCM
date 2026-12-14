@@ -279,6 +279,7 @@ body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
 <script>
 'use strict';
 const KEY='tccm.v1';
+const GCAL_KEY='tccm.v1.gcal';
 const VER='1.0 (流帖 v1.13 ベース)';
 const PAL=['#3a5a78','#5d7a4a','#c8402f','#8a6d3b','#6b5b95','#2f7f7a'];
 const $=id=>document.getElementById(id);
@@ -640,7 +641,7 @@ function renderToday(){const c=calc();const list=sorted(c.day);const td=today();
     h+=`<div class="banner" style="border-color:var(--ai)">過去の日です。✎ か「＋」で、開始・終了時刻を指定して記録できます${rm.length?`<button data-act="pastroutine">ルーチン${rm.length}件を追加</button>`:''}</div>`;}
   const SS=secs();if(ui.sec&&!SS.some(s=>s.id===ui.sec))ui.sec='';
   const nDone=list.filter(t=>t.start&&t.end).length;
-  h+=`<div class="chips flt"><button data-act="fsec" data-s="" class="${ui.sec?'':'on'}">すべて</button>${SS.map(s=>{const n=list.filter(t=>secIdx(t.section)===secIdx(s.id)&&!(t.start&&t.end)).length;return `<button data-act="fsec" data-s="${s.id}" class="${ui.sec===s.id?'on':''}">${esc(s.name)}${n?' '+n:''}</button>`;}).join('')}<span class="sp"></span><button data-act="icsimport" class="tg">予定取込(.ics)</button><button data-act="multi" class="tg ${S.settings.multi?'on':''}">${S.settings.multi?'並行 ON':'並行'}</button><button data-act="sortmode" class="tg ${sortMode?'on':''}">${sortMode?'並べ替え終了':'並べ替え'}</button><button data-act="foldall" class="tg">${(ui.fold||[]).length?'すべて開く':'すべて畳む'}</button><button data-act="hidedone" class="tg ${ui.hideDone?'on':''}">${ui.hideDone?'完了を表示'+(nDone?' '+nDone:''):'完了を隠す'}</button></div>`;
+  h+=`<div class="chips flt"><button data-act="fsec" data-s="" class="${ui.sec?'':'on'}">すべて</button>${SS.map(s=>{const n=list.filter(t=>secIdx(t.section)===secIdx(s.id)&&!(t.start&&t.end)).length;return `<button data-act="fsec" data-s="${s.id}" class="${ui.sec===s.id?'on':''}">${esc(s.name)}${n?' '+n:''}</button>`;}).join('')}<span class="sp"></span><button data-act="gcalfetch" class="tg" id="gcalBtn" ${gcalBusy?'disabled':''}>${gcalBusy?'取得中…':'Google予定取得'}</button><button data-act="icsimport" class="tg">予定取込(.ics)</button><button data-act="multi" class="tg ${S.settings.multi?'on':''}">${S.settings.multi?'並行 ON':'並行'}</button><button data-act="sortmode" class="tg ${sortMode?'on':''}">${sortMode?'並べ替え終了':'並べ替え'}</button><button data-act="foldall" class="tg">${(ui.fold||[]).length?'すべて開く':'すべて畳む'}</button><button data-act="hidedone" class="tg ${ui.hideDone?'on':''}">${ui.hideDone?'完了を表示'+(nDone?' '+nDone:''):'完了を隠す'}</button></div>`;
   if(sortMode)h+=`<p class="hint" style="margin:6px 14px 0">☰ をドラッグして上下に動かすか、↑↓ で順番を変えられます（未着手のタスクのみ）。</p>`;
   if(!list.length)h+=`<div class="empty">まだタスクがありません。<br>「＋ タスク追加」（または <kbd class="mono">N</kbd> キー）から追加してください。</div>`;
   let cur=c.cur,shown=0;const nowSec=c.isT?secAt(Date.now()).id:null;
@@ -669,6 +670,394 @@ function inboxSheet(id){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est
   <div class="btns"><button class="btn pri" data-act="isave">${id?'保存':'追加'}</button><button class="btn" data-act="close">閉じる</button></div>
   ${id?'<div class="btns"><button class="btn" data-act="itoday">今日のリストへ</button><button class="btn" data-act="imv" data-d="-1">↑ 上へ</button><button class="btn" data-act="imv" data-d="1">↓ 下へ</button><button class="btn dan" data-act="idel">削除</button></div>':''}`);
   if(!id)setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
+
+/* ---------- Google カレンダー連携 (GAS 中継) ---------- */
+let gcalBusy=false;
+let gcalPreviewEvs=[];
+
+function loadGCalCreds(){
+  try{
+    const j=JSON.parse(localStorage.getItem(GCAL_KEY)||'{}');
+    return{url:String(j&&j.url||'').trim(),token:String(j&&j.token||'')};
+  }catch(e){return{url:'',token:''};}
+}
+function saveGCalCreds(url,token){
+  try{
+    localStorage.setItem(GCAL_KEY,JSON.stringify({url:String(url||'').trim(),token:String(token||'')}));
+  }catch(e){toast('Google連携設定の保存に失敗しました');}
+}
+function genGCalToken(){
+  const bytes=new Uint8Array(18);
+  if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(bytes);
+  else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+  const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let out='';
+  for(const b of bytes)out+=chars[b%chars.length];
+  return out;
+}
+function buildGasCode(token){
+  const tokLit=JSON.stringify(String(token||''));
+  return [
+    '/**',
+    ' * TCCM Google カレンダー連携用 Google Apps Script (GAS) 中継スクリプト',
+    ' */',
+    '',
+    'const SECRET_TOKEN = '+tokLit+';',
+    '',
+    'function doGet(e) {',
+    '  const params = (e && e.parameter) ? e.parameter : {};',
+    '  const cb = params.callback || \'\';',
+    '',
+    '  try {',
+    '    const expected = SECRET_TOKEN || PropertiesService.getScriptProperties().getProperty(\'TCCM_TOKEN\') || \'\';',
+    '    if (expected && String(params.token || \'\') !== String(expected)) {',
+    '      return respond_({',
+    '        ok: false,',
+    '        error: \'unauthorized\',',
+    '        message: \'トークンが一致しません\'',
+    '      }, cb);',
+    '    }',
+    '',
+    '    const action = String(params.action || \'events\').trim();',
+    '',
+    '    if (action === \'calendars\') {',
+    '      const calendars = CalendarApp.getAllCalendars().map(function(cal) {',
+    '        return {',
+    '          id: cal.getId(),',
+    '          name: cal.getName(),',
+    '          primary: !!cal.isMyPrimaryCalendar(),',
+    '          color: cal.getColor ? cal.getColor() : \'\'',
+    '        };',
+    '      });',
+    '      return respond_({ ok: true, calendars: calendars }, cb);',
+    '    }',
+    '',
+    '    if (action === \'events\') {',
+    '      const range = resolveRange_(params);',
+    '      let cals = CalendarApp.getAllCalendars();',
+    '',
+    '      if (params.calIds) {',
+    '        const allow = String(params.calIds)',
+    '          .split(\',\')',
+    '          .map(function(s) { return s.trim(); })',
+    '          .filter(Boolean);',
+    '        if (allow.length) {',
+    '          cals = cals.filter(function(cal) {',
+    '            return allow.indexOf(cal.getId()) !== -1;',
+    '          });',
+    '        }',
+    '      }',
+    '',
+    '      const fromDate = new Date(range.fromMs);',
+    '      const toDate = new Date(range.toMs);',
+    '      const events = [];',
+    '',
+    '      for (let i = 0; i < cals.length; i++) {',
+    '        const cal = cals[i];',
+    '        const calId = cal.getId();',
+    '        const calName = cal.getName();',
+    '        const evs = cal.getEvents(fromDate, toDate);',
+    '',
+    '        for (let j = 0; j < evs.length; j++) {',
+    '          const ev = evs[j];',
+    '          if (ev.getMyStatus && ev.getMyStatus() === CalendarApp.GuestStatus.NO) {',
+    '            continue;',
+    '          }',
+    '          const startMs = ev.getStartTime().getTime();',
+    '          const endMs = ev.getEndTime().getTime();',
+    '          events.push({',
+    '            uid: calId + \'::\' + ev.getId() + \'::\' + startMs,',
+    '            title: ev.getTitle() || \'(無題)\',',
+    '            start: startMs,',
+    '            end: endMs,',
+    '            allDay: !!ev.isAllDayEvent(),',
+    '            calendarId: calId,',
+    '            calendarName: calName,',
+    '            location: ev.getLocation() || \'\',',
+    '            description: (ev.getDescription() || \'\').slice(0, 200)',
+    '          });',
+    '        }',
+    '      }',
+    '',
+    '      events.sort(function(a, b) {',
+    '        return a.start - b.start;',
+    '      });',
+    '',
+    '      return respond_({ ok: true, events: events }, cb);',
+    '    }',
+    '',
+    '    return respond_({',
+    '      ok: false,',
+    '      error: \'unknown_action\',',
+    '      message: \'未対応のアクションです: \' + action',
+    '    }, cb);',
+    '  } catch (err) {',
+    '    return respond_({',
+    '      ok: false,',
+    '      error: \'internal\',',
+    '      message: String(err)',
+    '    }, cb);',
+    '  }',
+    '}',
+    '',
+    'function resolveRange_(params) {',
+    '  const fromParam = params.from != null && params.from !== \'\' ? Number(params.from) : NaN;',
+    '  const toParam = params.to != null && params.to !== \'\' ? Number(params.to) : NaN;',
+    '  if (isFinite(fromParam) && isFinite(toParam) && toParam > fromParam) {',
+    '    return { fromMs: fromParam, toMs: toParam };',
+    '  }',
+    '',
+    '  const dateStr = String(params.date || \'\').trim();',
+    '  const m = dateStr.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);',
+    '  if (m) {',
+    '    const start = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0).getTime();',
+    '    return { fromMs: start, toMs: start + 86400000 };',
+    '  }',
+    '',
+    '  const now = new Date();',
+    '  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();',
+    '  return { fromMs: start, toMs: start + 86400000 };',
+    '}',
+    '',
+    'function respond_(obj, callback) {',
+    '  const json = JSON.stringify(obj);',
+    '  if (callback && /^[A-Za-z0-9_$.]+$/.test(String(callback))) {',
+    '    return ContentService',
+    '      .createTextOutput(String(callback) + \'(\' + json + \');\')',
+    '      .setMimeType(ContentService.MimeType.JAVASCRIPT);',
+    '  }',
+    '  return ContentService',
+    '    .createTextOutput(json)',
+    '    .setMimeType(ContentService.MimeType.JSON);',
+    '}'
+  ].join('\n');
+}
+function gcalJsonp(reqUrl){
+  return new Promise((resolve,reject)=>{
+    const cbName='__tccm_gcal_cb_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
+    const u=new URL(reqUrl);
+    u.searchParams.set('callback',cbName);
+    const sc=document.createElement('script');
+    let done=false;
+    const cleanup=()=>{
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      try{delete window[cbName];}catch(e){window[cbName]=undefined;}
+      if(sc.parentNode)sc.parentNode.removeChild(sc);
+    };
+    const timer=setTimeout(()=>{
+      cleanup();
+      reject(new Error('GAS からの応答がタイムアウトしました（15秒）'));
+    },15000);
+    window[cbName]=(data)=>{
+      cleanup();
+      resolve(data);
+    };
+    sc.onerror=()=>{
+      cleanup();
+      reject(new Error('GAS への接続に失敗しました（URL・デプロイ設定「全員」・ネットワークを確認してください）'));
+    };
+    sc.async=true;
+    sc.src=u.toString();
+    (document.head||document.body).appendChild(sc);
+  });
+}
+async function gcalRequest(action,params){
+  const creds=loadGCalCreds();
+  if(!creds.url)throw new Error('GAS の Web アプリ URL が設定されていません');
+  if(!/^https?:\/\//i.test(creds.url))throw new Error('GAS の Web アプリ URL は http:// または https:// で始まる URL を指定してください');
+  let u;
+  try{u=new URL(creds.url);}catch(e){throw new Error('GAS の Web アプリ URL の形式が正しくありません');}
+  u.searchParams.set('action',action);
+  if(creds.token)u.searchParams.set('token',creds.token);
+  if(params){
+    for(const k of Object.keys(params)){
+      const v=params[k];
+      if(v!=null&&v!=='')u.searchParams.set(k,String(v));
+    }
+  }
+  const reqUrl=u.toString();
+  let data=null;
+  let needFallback=false;
+  try{
+    const res=await fetch(reqUrl,{method:'GET',cache:'no-store'});
+    if(!res.ok){needFallback=true;}
+    else{
+      const txt=await res.text();
+      try{data=JSON.parse(txt);}catch(e){needFallback=true;}
+    }
+  }catch(e){
+    needFallback=true;
+  }
+  if(needFallback){
+    data=await gcalJsonp(reqUrl);
+  }
+  if(!data||typeof data!=='object')throw new Error('GAS から不正な応答が返されました');
+  if(data.ok===false)throw new Error(data.message||data.error||'GAS からエラーが返されました');
+  return data;
+}
+function gcalEventToTaskFields(ev){
+  const allDay=!!ev.allDay;
+  const rawTitle=String(ev.title||'(無題)').trim()||'(無題)';
+  const est=allDay?15:Math.max(5,Math.round((ev.end-ev.start)/60000));
+  const section=allDay?secs()[0].id:secAt(ev.start).id;
+  const prefix=S.settings.gcalPrefixTime!==false;
+  const name=(!allDay&&prefix)?(hm(ev.start)+' '+rawTitle):rawTitle;
+  const noteLines=[];
+  const timeStr=allDay?'終日':(hm(ev.start)+'–'+hm(ev.end));
+  noteLines.push(timeStr+(ev.calendarName?' ['+ev.calendarName+']':''));
+  if(ev.location)noteLines.push('場所: '+ev.location);
+  if(ev.description)noteLines.push(ev.description);
+  const projectId=(S.settings.gcalProjectId&&S.projects.some(p=>p.id===S.settings.gcalProjectId))?S.settings.gcalProjectId:'';
+  const modeId=(S.settings.gcalModeId&&S.modes.some(m=>m.id===S.settings.gcalModeId))?S.settings.gcalModeId:'';
+  return{
+    name,est,section,projectId,modeId,
+    note:noteLines.join('\n'),
+    extApp:'GCal',
+    extKey:'gcal:'+ev.uid,
+    calBegin:allDay?null:ev.start
+  };
+}
+function importGCalEvents(events,targetDate){
+  const day=dayW(targetDate);
+  let added=0,updated=0,skipped=0;
+  for(const ev of events){
+    const f=gcalEventToTaskFields(ev);
+    const ex=day.tasks.find(t=>t.extKey===f.extKey);
+    if(ex){
+      if(!ex.start&&(ex.name!==f.name||ex.est!==f.est||ex.section!==f.section||ex.note!==f.note||ex.calBegin!==f.calBegin)){
+        ex.name=f.name;ex.est=f.est;ex.section=f.section;ex.note=f.note;ex.calBegin=f.calBegin;
+        updated++;
+      }else{
+        skipped++;
+      }
+      continue;
+    }
+    day.tasks.push({
+      id:uid(),
+      name:f.name,
+      est:f.est,
+      projectId:f.projectId,
+      modeId:f.modeId,
+      section:f.section,
+      start:null,
+      end:null,
+      note:f.note,
+      routineId:null,
+      order:nextOrder(day),
+      extApp:f.extApp,
+      extKey:f.extKey,
+      calBegin:f.calBegin
+    });
+    added++;
+  }
+  if(added||updated)save();
+  return{added,updated,skipped};
+}
+function gcalSummaryToast(res){
+  if(res.added||res.updated){
+    const main=[];
+    if(res.added)main.push(res.added+'件の予定を取り込みました');
+    if(res.updated)main.push(res.updated+'件を更新しました');
+    const sub=res.skipped?'（重複 '+res.skipped+'件スキップ）':'';
+    toast(main.join('・')+sub);
+  }else if(res.skipped){
+    toast('新しい予定はありませんでした（重複 '+res.skipped+'件スキップ）');
+  }else{
+    toast('取り込む予定はありませんでした');
+  }
+}
+function openGCalPreview(evs,targetDate){
+  gcalPreviewEvs=evs;
+  const day=S.days[targetDate]||{tasks:[]};
+  const allDayOpt=!!S.settings.gcalAllDay;
+  openSheet(`<h3>Google カレンダー予定の取込（${targetDate.slice(5).replace('-','/')}）</h3>
+    <div class="prevlist" style="max-height:320px">
+    ${evs.map((ev,i)=>{
+      const f=gcalEventToTaskFields(ev);
+      const ex=day.tasks.find(t=>t.extKey===f.extKey);
+      const canUpd=ex&&!ex.start&&(ex.name!==f.name||ex.est!==f.est||ex.section!==f.section||ex.note!==f.note);
+      const isDup=!!ex;
+      const chk=(!isDup||canUpd)&&(!ev.allDay||allDayOpt);
+      const badge=isDup?(canUpd?'<span class="tag upd">更新</span>':'<span class="tag dup">取込済</span>'):'<span class="tag new">新規</span>';
+      const timeTxt=ev.allDay?'終日':(hm(ev.start)+'–'+hm(ev.end)+'・'+dur(f.est));
+      return `<div class="f" style="margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #ece5d5"><label class="chk" style="align-items:flex-start"><input type="checkbox" data-gce="${i}" ${chk?'checked':''} style="margin-top:3px"><span>${badge} <b style="font-weight:700">${esc(ev.title||'(無題)')}</b><br><small style="color:var(--usu)" class="num">${esc(timeTxt)}${ev.calendarName?'・'+esc(ev.calendarName):''}</small></span></label></div>`;
+    }).join('')}
+    </div>
+    <div class="btns"><button class="btn pri" data-act="gcalcommit">取り込む</button><button class="btn" data-act="close">閉じる</button></div>
+    <p class="hint">チェックした予定を、表示中の日（${targetDate}）の未着手タスクとして追加します。</p>`);
+}
+function goToGCalSetting(){
+  if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();}
+  else{tab='setting';rtab='setting';render();}
+  setTimeout(()=>{const el=$('gcal-section');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},50);
+}
+async function fetchGCalToday(){
+  if(gcalBusy)return;
+  const creds=loadGCalCreds();
+  if(!creds.url){
+    toast('設定から GAS の Web アプリ URL を登録してください');
+    goToGCalSetting();
+    return;
+  }
+  const targetDate=view;
+  const skipSet=new Set(S.settings.calSkip||[]);
+  const knownCals=Array.isArray(S.settings.cals)?S.settings.cals:[];
+  let calIds='';
+  if(knownCals.length){
+    const activeIds=knownCals.map(c=>c.id).filter(id=>!skipSet.has(id));
+    if(!activeIds.length){toast('すべてのカレンダーが除外設定になっています');return;}
+    calIds=activeIds.join(',');
+  }
+  gcalBusy=true;renderToday();
+  try{
+    const r=dayRange(targetDate);
+    const data=await gcalRequest('events',{from:r[0],to:r[1],date:targetDate,calIds});
+    const rawEvs=Array.isArray(data.events)?data.events:[];
+    const filteredByCal=rawEvs.filter(ev=>!skipSet.has(ev.calendarId));
+    if(S.settings.gcalPreview){
+      gcalBusy=false;renderToday();
+      if(!filteredByCal.length){toast(targetDate+' の予定はありませんでした');return;}
+      openGCalPreview(filteredByCal,targetDate);
+      return;
+    }
+    const finalEvs=S.settings.gcalAllDay?filteredByCal:filteredByCal.filter(ev=>!ev.allDay);
+    if(!finalEvs.length){
+      gcalBusy=false;renderToday();
+      toast(targetDate+' に取り込める予定はありませんでした');
+      return;
+    }
+    const res=importGCalEvents(finalEvs,targetDate);
+    gcalBusy=false;
+    render();
+    gcalSummaryToast(res);
+  }catch(e){
+    gcalBusy=false;renderToday();
+    toast('Google予定の取得に失敗：'+(e.message||e));
+  }
+}
+async function testGCalConnection(){
+  const urlEl=$('gcalUrl'),tokEl=$('gcalToken');
+  if(urlEl)saveGCalCreds(urlEl.value,tokEl?tokEl.value:'');
+  const creds=loadGCalCreds();
+  if(!creds.url){toast('GAS の Web アプリ URL を入力してください');return;}
+  gcalBusy=true;renderRight();
+  try{
+    const data=await gcalRequest('calendars',{});
+    const cals=Array.isArray(data.calendars)?data.calendars:[];
+    S.settings.cals=cals;
+    if(!Array.isArray(S.settings.calSkip))S.settings.calSkip=[];
+    save();
+    gcalBusy=false;
+    renderRight();
+    toast('接続成功：'+cals.length+'件のカレンダーを取得しました');
+  }catch(e){
+    gcalBusy=false;
+    renderRight();
+    toast('接続テスト失敗：'+(e.message||e));
+  }
+}
 
 /* ---------- カレンダー (.ics) 予定の取り込み ---------- */
 let calEvs=[];
@@ -1234,9 +1623,51 @@ function syncSettingHtml(){
       <button class="btn dan" data-act="syncunlink">連携解除</button>
     </div>`;
 }
+function gcalSettingHtml(){
+  const creds=loadGCalCreds();
+  const st=S.settings;
+  const cals=Array.isArray(st.cals)?st.cals:[];
+  const skipSet=new Set(Array.isArray(st.calSkip)?st.calSkip:[]);
+  let calListHtml='';
+  if(cals.length){
+    calListHtml=`<div class="f"><label>取り込むカレンダー（チェックを外すと除外）</label>
+      ${cals.map(c=>`<label class="chk" style="margin:4px 0"><input type="checkbox" data-gcal-id="${esc(c.id)}" ${skipSet.has(c.id)?'':'checked'}>${c.color?`<i class="dot" style="background:${esc(c.color)}"></i>`:''}<span>${esc(c.name)}${c.primary?' <small style="color:var(--usu)">(メイン)</small>':''}</span></label>`).join('')}
+    </div>`;
+  }else{
+    calListHtml=`<p class="hint">「接続テスト・カレンダー一覧を更新」を押すと、対象カレンダーを個別に ON/OFF できるようになります。</p>`;
+  }
+  return `<h2 id="gcal-section">Google カレンダー連携（GAS）</h2>
+    <p class="hint">自分の Google Apps Script（GAS）を中継して、「今日」画面からワンクリックで予定を取り込めます。URL とトークンはこのブラウザ専用領域（<code>tccm.v1.gcal</code>）に分離保存され、バックアップ JSON や自動同期ファイルには含まれません。</p>
+    <div class="f"><label>GAS Web アプリ URL</label><input id="gcalUrl" type="url" value="${esc(creds.url)}" placeholder="https://script.google.com/macros/s/.../exec"></div>
+    <div class="f"><label>合言葉トークン</label><div class="row"><input id="gcalToken" value="${esc(creds.token)}" placeholder="任意の合言葉（GAS の SECRET_TOKEN と一致させる）"><button class="btn" style="flex:none" data-act="gcalgentoken">ランダム生成</button></div></div>
+    <div class="btns">
+      <button class="btn pri" data-act="gcalsave">接続設定を保存</button>
+      <button class="btn" data-act="gcaltest" ${gcalBusy?'disabled':''}>${gcalBusy?'接続テスト中…':'接続テスト・カレンダー一覧を更新'}</button>
+    </div>
+    ${calListHtml}
+    <div class="f"><label class="chk"><input type="checkbox" id="gcalPrefixTime" ${st.gcalPrefixTime!==false?'checked':''}>タスク名の先頭に開始時刻（HH:MM）を付ける</label></div>
+    <div class="f"><label class="chk"><input type="checkbox" id="gcalAllDay" ${st.gcalAllDay?'checked':''}>終日予定も取り込む</label></div>
+    <div class="f"><label class="chk"><input type="checkbox" id="gcalPreview" ${st.gcalPreview?'checked':''}>取り込む前にプレビューで確認する</label></div>
+    <div class="row">
+      <div class="f"><label>既定プロジェクト</label><select id="gcalPrj">${prjOpts(st.gcalProjectId||'')}</select></div>
+      <div class="f"><label>既定モード</label><select id="gcalMode">${modeOpts(st.gcalModeId||'')}</select></div>
+    </div>
+    <details class="spec">
+      <summary>GAS の設置手順（3 ステップ）とスクリプトのワンクリックコピー</summary>
+      <ol class="hint" style="padding-left:20px;margin:8px 0">
+        <li>Google Apps Script（<code>https://script.google.com/</code>）を開き、「新しいプロジェクト」を作成します。</li>
+        <li>下の「GAS コードをコピー」を押し、エディタに貼り付けて保存します（上の合言葉トークン欄に入力済みなら <code>SECRET_TOKEN</code> に自動埋め込みされます）。</li>
+        <li>右上「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、次のユーザーとして実行「自分」、アクセスできるユーザー「全員」でデプロイし、発行された URL を上の入力欄に貼り付けて保存します。</li>
+      </ol>
+      <div class="btns">
+        <button class="btn pri" data-act="gcalcopycode">GAS コードをコピー</button>
+      </div>
+    </details>`;
+}
 function renderSetting(){const st=S.settings;
   let h=`<div class="pad">
   <h2>ローカル JSON 自動同期</h2>${syncSettingHtml()}
+  ${gcalSettingHtml()}
   <h2>1日の区切り</h2><div class="f"><select id="dayStart">${Array.from({length:24},(_,i)=>`<option value="${i}" ${i===st.dayStart?'selected':''}>${pad(i)}:00 に日付を切り替える</option>`).join('')}</select></div>
   <div class="f"><label class="chk"><input type="checkbox" id="optPrev" ${st.startFromPrev?'checked':''}>▶ で開始するとき、前のタスクの終了時刻を開始時刻にする</label></div>
   <p class="hint">オフのときも、開始後に上部の黒いバーから前タスクの終了時刻に合わせられます。</p>
@@ -1362,6 +1793,30 @@ const A={
  sortmode(){sortMode=!sortMode;render();},
  mvrow(d){move(view,d.id,+d.d);render();},
  iedit(d){inboxSheet(d.id);},
+ gcalfetch(){fetchGCalToday();},
+ gcalcommit(){
+  const pick=[...$('sheet').querySelectorAll('[data-gce]')].filter(x=>x.checked).map(x=>gcalPreviewEvs[+x.dataset.gce]).filter(Boolean);
+  if(!pick.length){toast('予定が選ばれていません');return;}
+  const res=importGCalEvents(pick,view);
+  closeSheet();render();gcalSummaryToast(res);
+ },
+ gcalgentoken(){
+  const tok=genGCalToken();
+  const el=$('gcalToken');
+  if(el)el.value=tok;
+  toast('合言葉トークンを生成しました（「接続設定を保存」で確定）');
+ },
+ gcalsave(){
+  const u=$('gcalUrl')?$('gcalUrl').value:'';
+  const t=$('gcalToken')?$('gcalToken').value:'';
+  saveGCalCreds(u,t);
+  toast('Google カレンダー接続設定を保存しました');
+ },
+ gcaltest(){testGCalConnection();},
+ gcalcopycode(){
+  const tok=$('gcalToken')?$('gcalToken').value:loadGCalCreds().token;
+  copy(buildGasCode(tok));
+ },
  icsimport(){$('icsfile').value='';$('icsfile').click();},
  calsave(){const pick=[...$('sheet').querySelectorAll('[data-ce]')].filter(x=>x.checked).map(x=>calEvs[+x.dataset.ce]);if(!pick.length){toast('予定が選ばれていません');return;}
   const day=dayW(view);if(!day.cal)day.cal=[];
@@ -1520,6 +1975,19 @@ document.addEventListener('change',e=>{
   if(e.target.id==='optMulti'){S.settings.multi=e.target.checked;save();renderToday();return;}
   if(e.target.id==='optPrev'){S.settings.startFromPrev=e.target.checked;save();return;}
   if(e.target.id==='autoSync'){S.settings.autoSync=e.target.checked;localStorage.setItem(KEY,JSON.stringify(S));return;}
+  if(e.target.id==='gcalPrefixTime'){S.settings.gcalPrefixTime=e.target.checked;save();return;}
+  if(e.target.id==='gcalAllDay'){S.settings.gcalAllDay=e.target.checked;save();return;}
+  if(e.target.id==='gcalPreview'){S.settings.gcalPreview=e.target.checked;save();return;}
+  if(e.target.id==='gcalPrj'){S.settings.gcalProjectId=e.target.value;save();return;}
+  if(e.target.id==='gcalMode'){S.settings.gcalModeId=e.target.value;save();return;}
+  if(e.target.dataset.gcalId){
+    const id=e.target.dataset.gcalId;
+    const set=new Set(Array.isArray(S.settings.calSkip)?S.settings.calSkip:[]);
+    if(e.target.checked)set.delete(id);else set.add(id);
+    S.settings.calSkip=[...set];
+    save();
+    return;
+  }
   if(e.target.id==='dayStart'){S.settings.dayStart=+e.target.value;save();view=today();render();toast('保存しました');}
 });
 document.addEventListener('input',e=>{if(e.target.id==='f_bulk')bulkPreview();});
