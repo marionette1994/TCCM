@@ -4,21 +4,46 @@
  * セットアップ手順:
  * 1. https://script.google.com/ で新しいプロジェクトを作成し、このコードを貼り付けます。
  * 2. 下の SECRET_TOKEN に任意の合言葉を設定します（またはスクリプトプロパティ TCCM_TOKEN に設定）。
- * 3. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」を選択し、
+ * 3. エディタ上部の関数選択で「testCalendarAccess」を選び「▶ 実行」を一度押して、
+ *    カレンダーへのアクセス権限を承認します。
+ * 4. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」を選択し、
  *    ・次のユーザーとして実行: 自分
  *    ・アクセスできるユーザー: 全員
- *    でデプロイし、発行されたウェブアプリ URL を TCCM の「設定」に貼り付けます。
+ *    でデプロイし、発行された /exec の URL を TCCM の「設定」に貼り付けます。
+ * ※ コードやトークンを変更した後は、必ず「デプロイ → デプロイを管理 → 編集（鉛筆）→
+ *    バージョン：新バージョン → デプロイ」で更新してください。
  */
 
 const SECRET_TOKEN = '';
+
+function testCalendarAccess() {
+  const calendars = safeListCalendars_();
+  if (typeof Logger !== 'undefined' && Logger && Logger.log) {
+    Logger.log('TCCM testCalendarAccess OK: ' + calendars.length + '件のカレンダーを取得しました');
+    for (let i = 0; i < calendars.length; i++) {
+      Logger.log(' - ' + calendars[i].name + ' (' + calendars[i].id + ')');
+    }
+  }
+  return {
+    ok: true,
+    count: calendars.length,
+    calendars: calendars
+  };
+}
 
 function doGet(e) {
   const params = (e && e.parameter) ? e.parameter : {};
   const cb = params.callback || '';
 
   try {
-    const expected = SECRET_TOKEN || PropertiesService.getScriptProperties().getProperty('TCCM_TOKEN') || '';
-    if (expected && String(params.token || '') !== String(expected)) {
+    let propToken = '';
+    try {
+      propToken = PropertiesService.getScriptProperties().getProperty('TCCM_TOKEN') || '';
+    } catch (propErr) {
+      propToken = '';
+    }
+    const expected = String(SECRET_TOKEN || propToken || '').trim();
+    if (expected && String(params.token || '').trim() !== expected) {
       return respond_({
         ok: false,
         error: 'unauthorized',
@@ -29,20 +54,22 @@ function doGet(e) {
     const action = String(params.action || 'events').trim();
 
     if (action === 'calendars') {
-      const calendars = CalendarApp.getAllCalendars().map(function(cal) {
-        return {
-          id: cal.getId(),
-          name: cal.getName(),
-          primary: !!cal.isMyPrimaryCalendar(),
-          color: cal.getColor ? cal.getColor() : ''
-        };
-      });
+      const calendars = safeListCalendars_();
       return respond_({ ok: true, calendars: calendars }, cb);
     }
 
     if (action === 'events') {
       const range = resolveRange_(params);
-      let cals = CalendarApp.getAllCalendars();
+      let cals = [];
+      try {
+        cals = CalendarApp.getAllCalendars() || [];
+      } catch (calListErr) {
+        return respond_({
+          ok: false,
+          error: 'calendar_access',
+          message: 'カレンダー一覧の取得に失敗しました: ' + String(calListErr)
+        }, cb);
+      }
 
       if (params.calIds) {
         const allow = String(params.calIds)
@@ -51,7 +78,11 @@ function doGet(e) {
           .filter(Boolean);
         if (allow.length) {
           cals = cals.filter(function(cal) {
-            return allow.indexOf(cal.getId()) !== -1;
+            try {
+              return allow.indexOf(cal.getId()) !== -1;
+            } catch (err) {
+              return false;
+            }
           });
         }
       }
@@ -62,28 +93,58 @@ function doGet(e) {
 
       for (let i = 0; i < cals.length; i++) {
         const cal = cals[i];
-        const calId = cal.getId();
-        const calName = cal.getName();
-        const evs = cal.getEvents(fromDate, toDate);
+        let calId = '';
+        let calName = '';
+        let evs = [];
+        try {
+          calId = cal.getId ? String(cal.getId() || '') : '';
+        } catch (err) {
+          calId = '';
+        }
+        try {
+          calName = cal.getName ? String(cal.getName() || '') : '';
+        } catch (err) {
+          calName = '';
+        }
+        try {
+          evs = cal.getEvents(fromDate, toDate) || [];
+        } catch (err) {
+          continue;
+        }
 
         for (let j = 0; j < evs.length; j++) {
           const ev = evs[j];
-          if (ev.getMyStatus && ev.getMyStatus() === CalendarApp.GuestStatus.NO) {
+          try {
+            if (ev.getMyStatus && typeof CalendarApp !== 'undefined' && CalendarApp.GuestStatus && ev.getMyStatus() === CalendarApp.GuestStatus.NO) {
+              continue;
+            }
+            const startMs = ev.getStartTime().getTime();
+            const endMs = ev.getEndTime().getTime();
+            let evId = '';
+            try { evId = ev.getId ? String(ev.getId() || '') : ''; } catch (err) { evId = String(j); }
+            let title = '(無題)';
+            try { title = ev.getTitle() || '(無題)'; } catch (err) { title = '(無題)'; }
+            let allDay = false;
+            try { allDay = !!ev.isAllDayEvent(); } catch (err) { allDay = false; }
+            let location = '';
+            try { location = ev.getLocation() || ''; } catch (err) { location = ''; }
+            let description = '';
+            try { description = (ev.getDescription() || '').slice(0, 200); } catch (err) { description = ''; }
+
+            events.push({
+              uid: calId + '::' + evId + '::' + startMs,
+              title: title,
+              start: startMs,
+              end: endMs,
+              allDay: allDay,
+              calendarId: calId,
+              calendarName: calName,
+              location: location,
+              description: description
+            });
+          } catch (evErr) {
             continue;
           }
-          const startMs = ev.getStartTime().getTime();
-          const endMs = ev.getEndTime().getTime();
-          events.push({
-            uid: calId + '::' + ev.getId() + '::' + startMs,
-            title: ev.getTitle() || '(無題)',
-            start: startMs,
-            end: endMs,
-            allDay: !!ev.isAllDayEvent(),
-            calendarId: calId,
-            calendarName: calName,
-            location: ev.getLocation() || '',
-            description: (ev.getDescription() || '').slice(0, 200)
-          });
         }
       }
 
@@ -106,6 +167,31 @@ function doGet(e) {
       message: String(err)
     }, cb);
   }
+}
+
+function safeListCalendars_() {
+  const raw = CalendarApp.getAllCalendars() || [];
+  const list = [];
+  for (let i = 0; i < raw.length; i++) {
+    const cal = raw[i];
+    if (!cal) continue;
+    let id = '';
+    let name = '';
+    let primary = false;
+    let color = '';
+    try { id = cal.getId ? String(cal.getId() || '') : ''; } catch (err) { id = ''; }
+    try { name = cal.getName ? String(cal.getName() || '') : ''; } catch (err) { name = ''; }
+    try { primary = cal.isMyPrimaryCalendar ? !!cal.isMyPrimaryCalendar() : false; } catch (err) { primary = false; }
+    try { color = cal.getColor ? String(cal.getColor() || '') : ''; } catch (err) { color = ''; }
+    if (!id && !name) continue;
+    list.push({
+      id: id || ('cal_' + i),
+      name: name || id || ('カレンダー ' + (i + 1)),
+      primary: primary,
+      color: color
+    });
+  }
+  return list;
 }
 
 function resolveRange_(params) {
