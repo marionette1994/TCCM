@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCCM</title>
+<style>
+:root{
+  --washi:#f4efe4;
+  --paper:#fbf8f1;
+  --sumi:#2b2a28;
+  --usu:#7a756b;
+  --line:#d8cfbd;
+  --shu:#c8402f;
+  --ai:#3a5a78;
+  --matsu:#5d7a4a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;height:100%;
+  background:var(--washi);color:var(--sumi);
+  font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","Noto Serif CJK JP",serif;
+  font-size:15px;overscroll-behavior:none;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;user-select:none;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{
+  font:inherit;font-size:15px;color:var(--sumi);
+  background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%;
+}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ai)}
+textarea{min-height:64px;resize:vertical}
+.num{font-family:"Consolas","Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+.mono{font-family:"Consolas","Roboto Mono",monospace}
+
+#app{display:flex;flex-direction:column;height:100%;overflow:hidden}
+header{padding:10px 14px 8px;border-bottom:2px solid var(--sumi);background:var(--washi);flex:none}
+.hrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.title{font-size:20px;font-weight:700;letter-spacing:.16em;white-space:nowrap}
+.title i{font-style:normal;color:var(--shu)}
+.datenav{margin-left:auto;display:flex;align-items:center;gap:2px}
+.datenav button{min-width:30px;height:32px;font-size:15px;color:var(--usu);border-radius:4px}
+.datenav button:hover{background:rgba(43,42,40,.06)}
+.datenav .d{width:auto;padding:0 6px;color:var(--sumi);font-weight:700;white-space:nowrap}
+.datenav .dpick{width:auto;padding:3px 6px;font-size:12px;height:30px;margin:0 2px;display:none}
+.datenav .todaybtn{display:none;padding:0 8px;font-size:12px;border:1px solid var(--line);background:var(--paper);color:var(--sumi);margin-left:4px;height:30px}
+.stats{display:flex;gap:14px;margin-top:6px;align-items:baseline;flex-wrap:wrap}
+.stats .big{font-size:24px;font-weight:700;line-height:1}
+.stats label{display:block;font-size:10px;color:var(--usu);letter-spacing:.1em}
+.stats .sm{font-size:15px;font-weight:700}
+.hacts{display:none;align-items:center;gap:8px;margin-left:auto}
+.syncbadge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;padding:4px 9px;border-radius:12px;
+  border:1px solid var(--line);background:var(--paper);color:var(--usu);
+  white-space:nowrap;font-family:sans-serif;
+}
+.syncbadge:hover{border-color:var(--sumi);color:var(--sumi)}
+.syncbadge.ok{border-color:var(--matsu);color:var(--matsu)}
+.syncbadge.warn{border-color:var(--shu);color:#fff;background:var(--shu);font-weight:700}
+.syncbadge.dirty{border-color:var(--ai);color:var(--ai)}
+.syncbadge .sdot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.hrow .syncbadge.mob{margin-left:4px}
+
+#body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.pane{flex:1;min-height:0;overflow-y:auto;padding-bottom:90px}
+#pane-right{display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
+#rtabs{display:none;flex:none;border-bottom:1px solid var(--line);background:var(--paper);padding:0 10px;gap:2px}
+#rtabs button{padding:10px 12px;font-size:13px;color:var(--usu);letter-spacing:.04em;white-space:nowrap;border-bottom:2px solid transparent}
+#rtabs button:hover{color:var(--sumi)}
+#rtabs button.on{color:var(--shu);font-weight:700;border-bottom-color:var(--shu)}
+#rbody{flex:1;min-height:0;overflow-y:auto;padding-bottom:90px}
+
+nav{display:flex;border-top:1px solid var(--line);background:var(--paper);flex:none}
+nav button{flex:1;padding:10px 2px 12px;font-size:11px;color:var(--usu);letter-spacing:.02em;white-space:nowrap}
+nav button.on{color:var(--shu);font-weight:700;box-shadow:inset 0 2px 0 var(--shu)}
+
+.runwrap{position:sticky;top:0;z-index:5}
+.runwrap .runbar+.runbar{border-top:1px solid rgba(244,239,228,.3)}
+.runbar{background:var(--sumi);color:var(--washi);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.runbar .rn{flex:1;min-width:0}
+.runbar .rn b{display:block;overflow-wrap:anywhere;line-height:1.35}
+body:not(.clip) .runbar .rn{flex:1 1 100%}
+body:not(.clip) .runbar .el{margin-right:auto}
+body.clip .runbar .rn b,body.clip .task .tn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.runbar .rn span{font-size:11px;opacity:.75}
+.runbar .el{font-size:22px;font-weight:700}
+.runbar .el.over{color:#ff9b8a}
+.runbar button{border:1px solid var(--washi);border-radius:4px;padding:6px 10px;font-size:13px;color:var(--washi)}
+.runbar button:hover{background:rgba(255,255,255,.12)}
+.runbar button.snapb{flex-basis:100%;border:0;border-top:1px solid rgba(244,239,228,.25);border-radius:0;padding:8px 0 0;font-size:12px;text-align:left;color:#f0c9a8}
+.runbar button.estb{border-color:#f0c9a8;color:#f0c9a8}
+.runbar button[hidden]{display:none}
+body.clip .runbar button{padding:6px 8px}
+.runbar button.fin{background:var(--shu);border-color:var(--shu)}
+.runbar button.fin:hover{filter:brightness(1.08)}
+
+.banner{margin:10px 14px 0;padding:9px 12px;border:1px dashed var(--shu);border-radius:4px;display:flex;align-items:center;gap:8px;font-size:13px;background:rgba(251,248,241,.6)}
+.banner button{margin-left:auto;color:var(--shu);font-weight:700;white-space:nowrap}
+.sec.tap{cursor:pointer;user-select:none}
+.sec .chev{font-style:normal;color:var(--usu);font-size:12px;width:12px;align-self:center}
+.sec{display:flex;align-items:baseline;gap:8px;padding:14px 14px 4px;border-bottom:1px solid var(--line)}
+.sec b{font-size:14px;letter-spacing:.2em}
+.sec span{font-size:11px;color:var(--usu)}
+.sec .r{margin-left:auto}
+.sec.now b{color:var(--shu)}
+
+.task{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid #e6dfcf;transition:background .1s}
+.task:hover{background:rgba(251,248,241,.75)}
+.task .go{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--sumi);font-size:12px;display:grid;place-items:center}
+.task .go:hover{background:var(--sumi);color:var(--washi)}
+.task.done .go{border-color:var(--line);color:var(--usu)}
+.task.done .go:hover{background:var(--line);color:var(--sumi)}
+.task.run{background:#f9e9e3}
+.task.run .go{background:var(--shu);border-color:var(--shu);color:#fff}
+.task .tb{flex:1;min-width:0;cursor:pointer}
+.task .tn{overflow-wrap:anywhere;line-height:1.4}
+.task.done .tn{color:var(--usu)}
+.task .tm{font-size:11px;color:var(--usu);margin-top:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pj{display:inline-block;padding:0 6px;border-radius:2px;color:#fff;font-size:10px;background:var(--c,var(--ai));font-family:sans-serif}
+.md{display:inline-block;padding:0 5px;border-radius:9px;border:1px solid var(--c,var(--usu));color:var(--c,var(--usu));font-size:10px;font-family:sans-serif;line-height:1.5}
+.extb{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid var(--ai);background:rgba(58,90,120,.08);color:var(--ai);font-size:10px;font-family:sans-serif;line-height:1.5}
+.task .tt{flex:none;text-align:right;font-size:11px;color:var(--usu)}
+.task .tt b{font-size:16px;color:var(--sumi)}
+.task .tt b.over{color:var(--shu)}
+
+.flt{display:flex;gap:6px;padding:10px 14px 2px;overflow-x:auto;white-space:nowrap;margin:0;flex-wrap:wrap}
+.flt button{flex:none}
+.flt .sp{flex:1;min-width:6px}
+.flt button.tg.on{background:var(--shu);border-color:var(--shu);color:#fff}
+.hd{flex:none;width:36px;height:40px;font-size:20px;color:var(--usu);touch-action:none;cursor:grab}
+.arr{flex:none;display:flex;gap:5px}
+.arr button{width:34px;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-size:14px}
+.task.drag{opacity:.35}
+.task.dropb{box-shadow:inset 0 3px 0 var(--shu)}
+.task.dropa{box-shadow:inset 0 -3px 0 var(--shu)}
+.empty{padding:40px 20px;text-align:center;color:var(--usu);line-height:2}
+.fab{position:fixed;right:18px;bottom:68px;width:54px;height:54px;border-radius:50%;background:var(--shu);color:#fff;font-size:28px;line-height:1;box-shadow:0 3px 8px rgba(0,0,0,.3);z-index:6}
+.pad{padding:14px}
+h2{font-size:15px;letter-spacing:.18em;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--sumi)}
+h2:first-child{margin-top:0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.card .cb{flex:1;min-width:0}
+.card small{color:var(--usu);display:block;margin-top:2px}
+.card.off .cb{opacity:.5}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;align-self:center}
+.sw{flex:none;position:relative;width:46px;height:26px;cursor:pointer}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;z-index:1;cursor:pointer}
+.sw span{position:absolute;inset:0;border-radius:13px;background:var(--line);transition:background .15s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.sw input:checked+span{background:var(--shu)}
+.sw input:checked+span::after{left:23px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--sumi);border-radius:4px;padding:8px 13px;font-size:13px;background:var(--paper);white-space:nowrap}
+.btn:hover{background:#efe7d7}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn.pri{background:var(--shu);border-color:var(--shu);color:#fff;font-weight:700}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.dan{border-color:var(--shu);color:var(--shu)}
+.btn.dan:hover{background:rgba(200,64,47,.08)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.seg{display:flex;border:1px solid var(--sumi);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.seg button{flex:1;padding:8px 0;font-size:13px}
+.seg button.on{background:var(--sumi);color:var(--washi)}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi div{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px;text-align:center}
+.kpi b{display:block;font-size:20px}
+.kpi span{font-size:10px;color:var(--usu)}
+.bar{margin:7px 0}
+.bar .bl{display:flex;font-size:13px}
+.bar .bl span{margin-left:auto;color:var(--usu);font-size:12px}
+.bar .bt{height:8px;background:#e6dfcf;border-radius:2px;margin-top:3px;overflow:hidden}
+.bar .bt i{display:block;height:100%;background:var(--c,var(--ai))}
+.days{display:flex;align-items:flex-end;gap:2px;height:90px;margin-top:6px}
+.days div{flex:1;background:var(--ai);min-height:1px;border-radius:1px 1px 0 0}
+.days div.t{background:var(--shu)}
+
+.ovl{position:fixed;inset:0;background:rgba(43,42,40,.45);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.ovl.on{display:flex}
+.sheet{background:var(--washi);width:100%;max-height:92%;overflow-y:auto;border-radius:12px 12px 0 0;padding:16px 16px 22px;border-top:3px solid var(--shu)}
+.sheet h3{margin:0 0 12px;font-size:16px;letter-spacing:.15em}
+.f{margin-bottom:11px}
+.f>label{display:block;font-size:11px;color:var(--usu);margin-bottom:3px;letter-spacing:.1em}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);border-radius:14px;padding:4px 11px;font-size:12px;background:var(--paper)}
+.chips button:hover{border-color:var(--sumi)}
+.chips button.on{background:var(--sumi);color:var(--washi);border-color:var(--sumi)}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.f>label.chk{display:flex;font-size:14px;color:var(--sumi);letter-spacing:0}
+.chk input{width:18px;height:18px;flex:none;cursor:pointer}
+#ask{align-items:center;justify-content:center;z-index:30}
+#ask .box{background:var(--washi);border-radius:8px;padding:18px;width:86%;max-width:380px;border-top:3px solid var(--shu);box-shadow:0 12px 32px rgba(0,0,0,.25)}
+#ask p{margin:0 0 14px;line-height:1.7}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--sumi);color:var(--washi);padding:8px 16px;border-radius:18px;font-size:13px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none;width:max-content;max-width:86vw;text-align:center;line-height:1.5}
+#toast.on{opacity:.95}
+.srow{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.srow input[type=time]{width:120px;flex:none}
+.srow input[type=color]{width:46px;height:40px;padding:2px;flex:none}
+.srow button{flex:none;width:34px;height:38px;color:var(--shu);font-size:18px}
+.hint{font-size:12px;color:var(--usu);line-height:1.7;margin:6px 0}
+
+/* External import UI */
+.dropzone{
+  border:2px dashed var(--line);border-radius:6px;background:var(--paper);
+  padding:18px 14px;text-align:center;color:var(--usu);cursor:pointer;transition:border-color .15s,background .15s;
+}
+.dropzone:hover,.dropzone.over{border-color:var(--shu);background:#fdf7ee;color:var(--sumi)}
+.prevbox{background:var(--paper);border:1px solid var(--ai);border-radius:6px;padding:12px;margin:12px 0}
+.prevlist{max-height:260px;overflow-y:auto;margin:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.previtem{display:flex;align-items:baseline;gap:8px;padding:6px 4px;border-bottom:1px solid #ece5d5;font-size:13px}
+.previtem:last-child{border-bottom:0}
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-family:sans-serif;white-space:nowrap}
+.tag.new{background:var(--matsu);color:#fff}
+.tag.dup{background:#d8cfbd;color:var(--sumi)}
+.tag.upd{background:var(--ai);color:#fff}
+.tag.tgt{border:1px solid var(--line);color:var(--usu);background:var(--washi)}
+details.spec{margin-top:16px;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+details.spec summary{cursor:pointer;font-weight:700;font-size:13px;letter-spacing:.05em}
+details.spec pre{background:var(--washi);border:1px solid var(--line);border-radius:4px;padding:10px;overflow-x:auto;font-size:12px;line-height:1.5;margin:8px 0}
+.radios{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:13px}
+.radios label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.radios input{width:auto;margin:0}
+
+/* Narrow (<900px) pane switching */
+body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
+
+/* Wide (>=900px) 2-column PC layout */
+@media (min-width:900px){
+  header{padding:10px 20px}
+  .hrow{flex-wrap:nowrap;gap:14px}
+  .hrow .syncbadge.mob{display:none}
+  .datenav{margin-left:8px}
+  .datenav .dpick{display:inline-block}
+  .datenav .todaybtn{display:inline-flex;align-items:center}
+  .stats{margin-top:0;margin-left:12px;gap:16px}
+  .stats .big{font-size:21px}
+  .hacts{display:flex}
+  #body{
+    display:grid;
+    grid-template-columns:minmax(430px,1.15fr) minmax(380px,1fr);
+    max-width:1480px;width:100%;margin:0 auto;
+    border-left:1px solid var(--line);border-right:1px solid var(--line);
+    background:var(--washi);
+  }
+  #pane-left{display:block !important;border-right:1px solid var(--line);padding-bottom:32px}
+  #pane-right{display:flex !important}
+  #rtabs{display:flex}
+  #rbody{padding-bottom:32px}
+  nav{display:none}
+  .fab{display:none !important}
+  .ovl{align-items:center;padding:24px}
+  .sheet{max-width:540px;max-height:88vh;border-radius:8px;box-shadow:0 12px 36px rgba(43,42,40,.28);padding:20px 22px 24px}
+  #toast{bottom:24px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hd"></header>
+  <div id="body">
+    <section id="pane-left" class="pane"></section>
+    <section id="pane-right" class="pane">
+      <div id="rtabs"></div>
+      <div id="rbody"></div>
+    </section>
+  </div>
+  <nav id="nv"></nav>
+</div>
+<button class="fab" id="fab" data-act="add" title="追加 (N)">＋</button>
+<div class="ovl" id="ovl"><div class="sheet" id="sheet"></div></div>
+<div class="ovl" id="ask"><div class="box"><p id="askmsg"></p><div class="btns" style="justify-content:flex-end;margin:0"><button class="btn" data-act="askno">やめる</button><button class="btn pri" data-act="askyes">はい</button></div></div></div>
+<div id="toast"></div>
+<input type="file" id="file" accept=".json,application/json" style="display:none">
+<input type="file" id="ifile" accept=".md,.markdown,.csv,.tsv,.txt,text/*" style="display:none">
+<input type="file" id="icsfile" accept=".ics,text/calendar" style="display:none">
+<input type="file" id="extfile" accept=".json,application/json" multiple style="display:none">
+<script>
+'use strict';
+const KEY='tccm.v1';
+const VER='1.0 (流帖 v1.13 ベース)';
+const PAL=['#3a5a78','#5d7a4a','#c8402f','#8a6d3b','#6b5b95','#2f7f7a'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const WD=['日','月','火','水','木','金','土'];
+const isWide=()=>window.innerWidth>=900;
+
+function defModes(){return[{id:'m1',name:'集中',color:'#c8402f'},{id:'m2',name:'作業',color:'#3a5a78'},{id:'m3',name:'雑務',color:'#8a6d3b'},{id:'m4',name:'休息',color:'#5d7a4a'}];}
+function defaults(){return{v:1,
+  settings:{dayStart:4,autoSync:true,sections:[
+    {id:'s1',name:'朝',start:'04:00'},{id:'s2',name:'午前',start:'08:00'},{id:'s3',name:'午後',start:'12:00'},
+    {id:'s4',name:'夕方',start:'16:00'},{id:'s5',name:'夜',start:'20:00'},{id:'s6',name:'深夜',start:'00:00'}]},
+  projects:[{id:'p1',name:'生活',color:'#3a5a78'},{id:'p2',name:'家事',color:'#5d7a4a'},{id:'p3',name:'制作',color:'#c8402f'}],
+  modes:defModes(),routines:[],inbox:[],days:{},runs:[],importLog:{}};}
+function fixRuns(j){if(!j.runs)j.runs=j.running?[j.running]:[];delete j.running;}
+function normalizeData(j){
+  if(!j||!j.days||!j.settings||!Array.isArray(j.settings.sections)||!j.settings.sections.length)return null;
+  if(!j.modes)j.modes=defModes();
+  if(!j.inbox)j.inbox=[];
+  if(!j.routines)j.routines=[];
+  if(!j.projects)j.projects=[];
+  if(!j.importLog||typeof j.importLog!=='object'||Array.isArray(j.importLog))j.importLog={};
+  if(j.settings.dayStart==null)j.settings.dayStart=4;
+  fixRuns(j);
+  return j;
+}
+function load(){try{const j=normalizeData(JSON.parse(localStorage.getItem(KEY)));if(j)return j;}catch(e){}return defaults();}
+let S=load();
+
+/* ---------- IndexedDB & File System Access API (PC ローカル同期) ---------- */
+const hasFSA=()=>typeof window.showSaveFilePicker==='function'&&typeof window.showOpenFilePicker==='function';
+const IDB_NAME='tccm_fs';
+let idbPromise=null;
+function openIDB(){
+  if(idbPromise)return idbPromise;
+  if(typeof indexedDB==='undefined')return Promise.resolve(null);
+  idbPromise=new Promise((resolve)=>{
+    try{
+      const req=indexedDB.open(IDB_NAME,1);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains('handles'))db.createObjectStore('handles',{keyPath:'key'});
+        if(!db.objectStoreNames.contains('extFiles'))db.createObjectStore('extFiles',{keyPath:'id'});
+      };
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>resolve(null);
+    }catch(e){resolve(null);}
+  });
+  return idbPromise;
+}
+async function idbGet(store,key){
+  const db=await openIDB();if(!db)return null;
+  return new Promise(res=>{try{const r=db.transaction(store,'readonly').objectStore(store).get(key);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null);}catch(e){res(null);}});
+}
+async function idbAll(store){
+  const db=await openIDB();if(!db)return [];
+  return new Promise(res=>{try{const r=db.transaction(store,'readonly').objectStore(store).getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res([]);}catch(e){res([]);}});
+}
+async function idbPut(store,val){
+  const db=await openIDB();if(!db)return false;
+  return new Promise(res=>{try{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(val);tx.oncomplete=()=>res(true);tx.onerror=()=>res(false);}catch(e){res(false);}});
+}
+async function idbDel(store,key){
+  const db=await openIDB();if(!db)return false;
+  return new Promise(res=>{try{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(key);tx.oncomplete=()=>res(true);tx.onerror=()=>res(false);}catch(e){res(false);}});
+}
+
+let syncHandle=null,syncName='',syncPerm=hasFSA()?'none':'unsupported',syncBusy=false,syncTimer=null;
+let extFiles=[];
+
+async function initFS(){
+  if(!hasFSA()){syncPerm='unsupported';renderHead();return;}
+  try{
+    const rec=await idbGet('handles','sync');
+    if(rec&&rec.handle){
+      syncHandle=rec.handle;
+      syncName=rec.name||rec.handle.name||'TCCM_backup.json';
+      syncPerm=await syncHandle.queryPermission({mode:'readwrite'});
+    }
+    extFiles=await idbAll('extFiles');
+  }catch(e){syncPerm='none';}
+  renderHead();
+  if(activeRight()==='setting'||activeRight()==='ext')renderRight();
+}
+function scheduleAutoSync(){
+  if(!syncHandle||syncPerm!=='granted'||S.settings.autoSync===false)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>{writeSyncFile(false);},800);
+}
+async function writeSyncFile(manual){
+  if(!syncHandle)return false;
+  if(syncPerm!=='granted'){
+    if(manual){
+      const ok=await resumeSyncPerm(true);
+      if(!ok)return false;
+    }else return false;
+  }
+  syncBusy=true;renderHead();
+  try{
+    const w=await syncHandle.createWritable();
+    await w.write(JSON.stringify(S,null,1));
+    await w.close();
+    localStorage.setItem(KEY+'.dirty','0');
+    localStorage.setItem(KEY+'.sync',String(Date.now()));
+    syncBusy=false;
+    renderHead();
+    if(activeRight()==='setting'&&!$('ovl').classList.contains('on'))renderRight();
+    if(manual)toast('同期ファイルへ保存しました');
+    return true;
+  }catch(e){
+    syncBusy=false;
+    renderHead();
+    if(manual)toast('保存に失敗しました：'+(e.message||e));
+    return false;
+  }
+}
+async function resumeSyncPerm(silent){
+  if(!syncHandle)return false;
+  try{
+    const p=await syncHandle.requestPermission({mode:'readwrite'});
+    syncPerm=p;
+    renderHead();
+    if(activeRight()==='setting')renderRight();
+    if(p==='granted'){
+      if(!silent)toast('同期を再開しました');
+      if(localStorage.getItem(KEY+'.dirty')==='1')await writeSyncFile(false);
+      return true;
+    }
+    if(!silent)toast('ファイルへの書き込み許可が得られませんでした');
+    return false;
+  }catch(e){
+    if(!silent)toast('同期の再開に失敗しました');
+    return false;
+  }
+}
+async function linkNewSyncFile(){
+  if(!hasFSA()){toast('このブラウザ環境ではファイル自動同期に対応していません');return;}
+  try{
+    const h=await window.showSaveFilePicker({
+      suggestedName:'TCCM_backup.json',
+      types:[{description:'JSON ファイル',accept:{'application/json':['.json']}}]
+    });
+    syncHandle=h;syncName=h.name||'TCCM_backup.json';syncPerm='granted';
+    await idbPut('handles',{key:'sync',handle:h,name:syncName,linkedAt:Date.now()});
+    await writeSyncFile(true);
+    render();
+  }catch(e){if(e&&e.name!=='AbortError')toast('保存先の選択に失敗しました：'+(e.message||e));}
+}
+let pendingSyncHandle=null,pendingSyncData=null;
+async function linkExistingSyncFile(){
+  if(!hasFSA()){toast('このブラウザ環境ではファイル自動同期に対応していません');return;}
+  try{
+    const [h]=await window.showOpenFilePicker({
+      multiple:false,
+      types:[{description:'JSON ファイル',accept:{'application/json':['.json']}}]
+    });
+    const perm=await h.requestPermission({mode:'readwrite'});
+    if(perm!=='granted'){toast('ファイルへの書き込み許可が必要です');return;}
+    const f=await h.getFile();
+    const txt=await f.text();
+    let parsed=null;
+    if(txt.trim()){try{parsed=normalizeData(JSON.parse(txt));}catch(e){parsed=null;}}
+    pendingSyncHandle=h;pendingSyncData=parsed;
+    if(parsed){
+      openSheet(`<h3>既存ファイルと同期連携</h3>
+        <p class="hint"><b>${esc(h.name)}</b> に有効な TCCM / 流帖 データが見つかりました。どちらを優先しますか？</p>
+        <div class="btns" style="flex-direction:column">
+          <button class="btn pri" data-act="syncload">ファイルの内容を読み込んで復元する（推奨）</button>
+          <button class="btn" data-act="syncpush">現在のブラウザ内データでファイルを上書きする</button>
+          <button class="btn" data-act="close">キャンセル</button>
+        </div>`);
+    }else{
+      openSheet(`<h3>既存ファイルと同期連携</h3>
+        <p class="hint"><b>${esc(h.name)}</b> は空またはバックアップ形式ではありません。現在のデータを書き込んで同期連携を開始しますか？</p>
+        <div class="btns">
+          <button class="btn pri" data-act="syncpush">書き込んで連携</button>
+          <button class="btn" data-act="close">キャンセル</button>
+        </div>`);
+    }
+  }catch(e){if(e&&e.name!=='AbortError')toast('ファイルの選択に失敗しました：'+(e.message||e));}
+}
+async function reloadFromSyncFile(){
+  if(!syncHandle)return;
+  try{
+    if(syncPerm!=='granted'){const ok=await resumeSyncPerm(true);if(!ok)return;}
+    const f=await syncHandle.getFile();
+    const j=normalizeData(JSON.parse(await f.text()));
+    if(!j){toast('保存先ファイルが有効なバックアップ形式ではありません');return;}
+    ask('保存先ファイルの内容で現在のデータを置き換えます。よろしいですか？',()=>{
+      S=j;localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','0');
+      view=today();render();toast('保存先から再読込しました');
+    });
+  }catch(e){toast('再読込に失敗しました：'+(e.message||e));}
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','1');}
+  catch(e){toast('保存に失敗しました');}
+  scheduleAutoSync();
+}
+
+/* ---------- 日付・時刻 ---------- */
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dstr(new Date(Date.now()-S.settings.dayStart*3600e3));
+const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return dstr(d);};
+const dow=s=>new Date(s+'T12:00:00').getDay();
+const hm=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes());};
+const dur=m=>{m=Math.round(m);return m<60?m+'分':Math.floor(m/60)+':'+pad(m%60);};
+const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60);};
+const mins=s=>{const a=s.split(':');return +a[0]*60+ +a[1];};
+function tsFor(date,t){const a=t.split(':').map(Number);const d=new Date(date+'T00:00:00');d.setHours(a[0],a[1],0,0);if(a[0]<S.settings.dayStart)d.setDate(d.getDate()+1);return d.getTime();}
+const act=t=>t.start&&t.end?Math.max(0,Math.round((t.end-t.start)/60000)):0;
+
+/* ---------- セクション ---------- */
+function secs(){const b=S.settings.dayStart*60;return S.settings.sections.slice().sort((x,y)=>((mins(x.start)-b+1440)%1440)-((mins(y.start)-b+1440)%1440));}
+function secAt(ts){const d=new Date(ts),m=d.getHours()*60+d.getMinutes();const a=S.settings.sections.slice().sort((x,y)=>mins(x.start)-mins(y.start));let r=a[a.length-1];for(const s of a)if(mins(s.start)<=m)r=s;return r;}
+const secIdx=id=>{const i=secs().findIndex(s=>s.id===id);return i<0?0:i;};
+const proj=id=>S.projects.find(p=>p.id===id);
+const mode=id=>S.modes.find(m=>m.id===id);
+
+/* ---------- 日データ ---------- */
+function applies(r,date){const w=dow(date);if(!r.active)return false;if(r.type==='daily')return true;if(r.type==='weekdays')return w>=1&&w<=5;return (r.days||[]).includes(w);}
+function ensureDay(date){let day=S.days[date];let ch=false;
+  if(date>=today()){for(const r of S.routines){if(!applies(r,date))continue;if(!day){day=S.days[date]={tasks:[],rdone:[]};}
+    if(day.rdone.includes(r.id))continue;day.rdone.push(r.id);
+    day.tasks.push({id:uid(),name:r.name,est:r.est,projectId:r.projectId,modeId:r.modeId||'',section:r.section,start:null,end:null,note:'',routineId:r.id,order:nextOrder(day)});ch=true;}}
+  if(ch)save();return day||{tasks:[],rdone:[]};}
+function dayW(date){if(!S.days[date])S.days[date]={tasks:[],rdone:[]};return S.days[date];}
+function nextOrder(day){return day.tasks.reduce((m,t)=>Math.max(m,t.order||0),0)+1;}
+function sorted(day){return day.tasks.slice().sort((a,b)=>{const s=secIdx(a.section)-secIdx(b.section);if(s)return s;
+  const ka=a.start?0:1,kb=b.start?0:1;if(ka!==kb)return ka-kb;return ka===0?a.start-b.start:(a.order||0)-(b.order||0);});}
+function findTask(date,id){const d=S.days[date];return d?d.tasks.find(t=>t.id===id):null;}
+function runs(){const out=[];for(const r of S.runs){const t=findTask(r.date,r.id);if(t&&t.start&&!t.end)out.push({date:r.date,id:r.id,t});}
+  if(out.length!==S.runs.length)S.runs=out.map(r=>({date:r.date,id:r.id}));return out.sort((a,b)=>a.t.start-b.t.start);}
+function runTask(){const r=runs();return r.length?r[r.length-1].t:null;}
+
+/* ---------- 操作 ---------- */
+function prevEnd(exId){const td=today(),base=new Date(td+'T00:00:00');base.setHours(S.settings.dayStart,0,0,0);const lo=base.getTime(),now=Date.now();let m=0;
+  for(const d of [td,addDays(td,-1)]){const day=S.days[d];if(day)for(const t of day.tasks)if(t.id!==exId&&t.end&&t.end>=lo&&t.end<=now&&t.end>m)m=t.end;}return m;}
+function startTask(date,id,fromPrev){let now=Date.now();const cur=runs().length>0;if(cur&&!S.settings.multi){for(const r of runs())r.t.end=now;S.runs=[];}
+  if(fromPrev===undefined)fromPrev=!!S.settings.startFromPrev;
+  if(!cur&&fromPrev){const pe=prevEnd(id);if(pe&&pe<now){now=pe;toast(hm(pe)+' から開始（前タスクの終了時刻）');}}
+  let t=findTask(date,id);if(!t)return;const td=today();
+  if(date!==td){S.days[date].tasks=S.days[date].tasks.filter(x=>x!==t);dayW(td).tasks.push(t);date=td;}
+  t.start=now;t.end=null;t.section=secAt(now).id;S.runs.push({date,id:t.id});save();render();}
+function pickRun(id){const rs=runs();const r=id?rs.find(x=>x.id===id):rs[rs.length-1];return r?r.t:null;}
+function finishRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('完了　'+dur(act(t)));}
+function finishEst(id){const t=pickRun(id);if(!t)return;const e=Math.min(Date.now(),t.start+(t.est||0)*60000);t.end=Math.max(t.start,e);S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('見積通りに完了　'+hm(t.start)+'–'+hm(t.end)+'（'+dur(act(t))+'）');}
+function pauseRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();S.runs=S.runs.filter(x=>x.id!==t.id);
+  const d=dayW(today());const minO=d.tasks.reduce((m,x)=>Math.min(m,x.order||0),0);
+  d.tasks.push({id:uid(),name:t.name,est:Math.max(1,(t.est||0)-act(t)),projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:t.note||'',routineId:null,order:minO-1});
+  save();render();toast('中断しました（残りを未着手に戻しました）');}
+function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(t=>!t.start);const i=list.findIndex(t=>t.id===id);if(i<0)return;const t=list[i],n=list[i+dir];const ss=secs(),si=secIdx(t.section);
+  if(n&&n.section===t.section){const o=t.order;t.order=n.order;n.order=o;if(t.order===n.order)t.order+=dir;}
+  else if(ss[si+dir]){t.section=ss[si+dir].id;t.order=dir<0?nextOrder(day):day.tasks.reduce((m,x)=>Math.min(m,x.order||0),0)-1;}
+  save();}
+
+/* ---------- 描画 ---------- */
+let tab='today',rtab='inbox',view=today(),range='7';
+let sortMode=false,drag=null;
+let ui={sec:'',hideDone:false,rtab:'inbox'};
+try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
+if(['inbox','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
+const saveUi=()=>{try{localStorage.setItem(KEY+'.ui',JSON.stringify(ui));}catch(e){}};
+const activeRight=()=>isWide()?rtab:(tab==='today'?'':tab);
+
+function render(){
+  if(view<'2000')view=today();
+  const wide=isWide();
+  document.body.classList.toggle('narrow',!wide);
+  document.body.classList.toggle('clip',S.settings.wrap===false);
+  renderHead();
+  renderNav();
+  if(wide){
+    $('pane-left').classList.remove('hide');
+    $('pane-right').classList.remove('hide');
+    renderToday();
+    renderRTabs();
+    renderRight();
+  }else{
+    const showL=tab==='today';
+    $('pane-left').classList.toggle('hide',!showL);
+    $('pane-right').classList.toggle('hide',showL);
+    if(showL)renderToday();
+    else renderRight();
+    $('fab').style.display=(tab==='today'||tab==='routine'||tab==='inbox')?'':'none';
+  }
+}
+function renderNav(){
+  const T=[['today','今日'],['inbox','やること'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  $('nv').innerHTML=T.map(t=>`<button data-act="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
+}
+function renderRTabs(){
+  const T=[['inbox','やること'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  $('rtabs').innerHTML=T.map(t=>`<button data-act="rtab" data-t="${t[0]}" class="${rtab===t[0]?'on':''}">${t[1]}</button>`).join('');
+}
+function renderRight(){
+  const r=activeRight();
+  if(!r)return;
+  ({inbox:renderInbox,ext:renderExt,routine:renderRoutine,review:renderReview,setting:renderSetting})[r]();
+}
+function calc(){const day=ensureDay(view);const now=Date.now();const rs=runs();const isT=view===today();
+  let rest=0,done=0;for(const t of day.tasks){if(!t.start)rest+=t.est||0;else if(t.end)done+=act(t);}
+  let cur=now;for(const r of rs){const rem=Math.max(0,(r.t.est||0)*60000-(now-r.t.start));cur=Math.max(cur,now+rem);if(r.date===view)done+=Math.round((now-r.t.start)/60000);}
+  const fin=cur+rest*60000;return{day,rest,done,fin,isT,rs,cur};}
+function syncBadgeHtml(clsExtra){
+  const dirty=localStorage.getItem(KEY+'.dirty')==='1';
+  if(syncPerm==='unsupported')return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="ブラウザ内 localStorage に保存中（File System Access API 非対応）"><i class="sdot"></i>ローカル保存</button>`;
+  if(!syncHandle)return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="設定でローカル JSON 自動同期を設定できます"><i class="sdot"></i>同期未設定</button>`;
+  if(syncPerm==='prompt'||syncPerm==='denied')return `<button class="syncbadge warn ${clsExtra}" data-act="syncresume" title="${esc(syncName)} への書き込み許可を再開">⚠ 同期を再開</button>`;
+  if(syncBusy)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="${esc(syncName)} へ保存中"><i class="sdot"></i>保存中…</button>`;
+  if(dirty)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="クリックで ${esc(syncName)} へ今すぐ保存"><i class="sdot"></i>未保存</button>`;
+  return `<button class="syncbadge ok ${clsExtra}" data-act="syncnow" title="同期先: ${esc(syncName)}（クリックで今すぐ保存）"><i class="sdot"></i>同期済</button>`;
+}
+function renderHead(){const c=calc();const td=today();
+  const lab=view===td?'今日':view===addDays(td,-1)?'昨日':view===addDays(td,1)?'明日':'';
+  $('hd').innerHTML=`<div class="hrow">
+    <div class="title">TC<i>CM</i></div>
+    ${syncBadgeHtml('mob')}
+    <div class="datenav">
+      <button data-act="day" data-n="-1" title="前日">◀</button>
+      <button class="d" data-act="day" data-n="0" title="今日へ">${view.slice(5).replace('-','/')}（${WD[dow(view)]}）${lab?' '+lab:''}</button>
+      <input type="date" id="dpick" class="dpick num" value="${view}" title="日付を選択">
+      <button data-act="day" data-n="1" title="翌日">▶</button>
+      <button class="todaybtn" data-act="day" data-n="0" ${view===td?'disabled':''}>今日へ</button>
+    </div>
+    <div class="stats">
+      <div><label>終了予定</label><span class="big num" id="fin">${c.isT?hm(c.fin):'--:--'}</span></div>
+      <div><label>残り見積</label><span class="sm num">${dur(c.rest)}</span></div>
+      <div><label>実績</label><span class="sm num" id="dn">${dur(c.done)}</span></div>
+    </div>
+    <div class="hacts">
+      ${syncBadgeHtml('')}
+      <button class="btn pri" data-act="addtask" title="タスクを追加 (N)">＋ タスク追加</button>
+    </div>
+  </div>`;}
+
+function taskRow(t,proj0,isT){const p=proj(t.projectId),mo=mode(t.modeId);const st=t.start?(t.end?'done':'run'):'todo';
+  const a=st==='done'?act(t):0;const over=st==='done'&&t.est&&a>t.est;
+  const meta=st==='done'?`${hm(t.start)}–${hm(t.end)}`:st==='run'?`${hm(t.start)}– 実行中`:(proj0?`予 ${hm(proj0)}`:'');
+  const btn=st==='done'?'✓':st==='run'?'■':'▶';
+  if(sortMode&&st==='todo')return `<div class="task todo" data-row="${t.id}"><button class="hd" data-hd="${t.id}">☰</button>
+   <div class="tb"><div class="tn">${t.routineId?'↻ ':''}${esc(t.name)}</div><div class="tm"><span class="num">${t.est||0}分${proj0?'・予 '+hm(proj0):''}</span></div></div>
+   <div class="arr"><button data-act="mvrow" data-id="${t.id}" data-d="-1">↑</button><button data-act="mvrow" data-id="${t.id}" data-d="1">↓</button></div></div>`;
+  return `<div class="task ${st}"><button class="go" data-act="${st==='todo'?(isT?'start':view<today()?'rec':'edit'):st==='run'?'finish':'edit'}" data-id="${t.id}">${st==='todo'&&!isT&&view<today()?'✎':btn}</button>
+   <div class="tb" data-act="edit" data-id="${t.id}"><div class="tn">${t.routineId?'↻ ':''}${esc(t.name)}</div>
+   <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}${st==='todo'&&t.calBegin?`<span class="num">定刻 ${hm(t.calBegin)}</span>`:''}<span class="num">${meta}</span></div></div>
+   <div class="tt num">${st==='done'?`<b class="${over?'over':''}">${a}</b>/${t.est||0}分`:`<b>${t.est||0}</b>分`}</div></div>`;}
+
+function renderToday(){const c=calc();const list=sorted(c.day);const td=today();let h='';
+  if(c.rs.length)h+='<div class="runwrap">';
+  for(const r of c.rs){const run=r.t;const el=Date.now()-run.start;h+=`<div class="runbar"><div class="rn"><b>${esc(run.name)}</b><span class="num">${hm(run.start)}開始・見積 ${run.est||0}分</span></div>
+    <div class="el num ${el>(run.est||0)*60000&&run.est?'over':''}" data-s="${run.start}" data-e="${run.est||0}">${hms(el)}</div><button class="estb" data-act="finishest" data-id="${run.id}" data-s="${run.start}" data-e="${run.est||0}" ${run.est&&el>=run.est*60000?'':'hidden'}>見積通り</button><button data-act="pause" data-id="${run.id}">中断</button><button class="fin" data-act="finish" data-id="${run.id}">完了</button>${(()=>{if(c.rs.length>1)return '';const pe=prevEnd(run.id);return pe&&run.start-pe>=60000?`<button class="snapb" data-act="snap">⇤ 開始を前タスクの終了時刻（${hm(pe)}）に合わせる</button>`:'';})()}</div>`;}
+  if(c.rs.length)h+='</div>';
+  if(c.isT){let n=0;for(let i=1;i<=14;i++){const d=S.days[addDays(td,-i)];if(d)n+=d.tasks.filter(t=>!t.start&&!t.routineId).length;}
+    if(n)h+=`<div class="banner">過去の未完了が ${n}件あります<button data-act="carry">今日へ移す</button></div>`;}
+  if(view<today()){const rm=missingRoutines(view);
+    h+=`<div class="banner" style="border-color:var(--ai)">過去の日です。✎ か「＋」で、開始・終了時刻を指定して記録できます${rm.length?`<button data-act="pastroutine">ルーチン${rm.length}件を追加</button>`:''}</div>`;}
+  const SS=secs();if(ui.sec&&!SS.some(s=>s.id===ui.sec))ui.sec='';
+  const nDone=list.filter(t=>t.start&&t.end).length;
+  h+=`<div class="chips flt"><button data-act="fsec" data-s="" class="${ui.sec?'':'on'}">すべて</button>${SS.map(s=>{const n=list.filter(t=>secIdx(t.section)===secIdx(s.id)&&!(t.start&&t.end)).length;return `<button data-act="fsec" data-s="${s.id}" class="${ui.sec===s.id?'on':''}">${esc(s.name)}${n?' '+n:''}</button>`;}).join('')}<span class="sp"></span><button data-act="icsimport" class="tg">予定取込(.ics)</button><button data-act="multi" class="tg ${S.settings.multi?'on':''}">${S.settings.multi?'並行 ON':'並行'}</button><button data-act="sortmode" class="tg ${sortMode?'on':''}">${sortMode?'並べ替え終了':'並べ替え'}</button><button data-act="foldall" class="tg">${(ui.fold||[]).length?'すべて開く':'すべて畳む'}</button><button data-act="hidedone" class="tg ${ui.hideDone?'on':''}">${ui.hideDone?'完了を表示'+(nDone?' '+nDone:''):'完了を隠す'}</button></div>`;
+  if(sortMode)h+=`<p class="hint" style="margin:6px 14px 0">☰ をドラッグして上下に動かすか、↑↓ で順番を変えられます（未着手のタスクのみ）。</p>`;
+  if(!list.length)h+=`<div class="empty">まだタスクがありません。<br>「＋ タスク追加」（または <kbd class="mono">N</kbd> キー）から追加してください。</div>`;
+  let cur=c.cur,shown=0;const nowSec=c.isT?secAt(Date.now()).id:null;
+  for(const s of SS){const all=list.filter(t=>secIdx(t.section)===secIdx(s.id));const vis=!ui.sec||ui.sec===s.id;
+    const ts=ui.hideDone?all.filter(t=>!(t.start&&t.end)):all;
+    const e=all.filter(t=>!t.start).reduce((m,t)=>m+(t.est||0),0),a=all.reduce((m,t)=>m+act(t),0);
+    const fold=!sortMode&&(ui.fold||[]).includes(s.id),nTodo=all.filter(t=>!t.start).length;
+    if(vis&&(ts.length||s.id===nowSec||ui.sec===s.id))h+=`<div class="sec ${s.id===nowSec?'now':''} ${sortMode?'':'tap'}" ${sortMode?'':`data-act="fold" data-s="${s.id}"`}>${sortMode?'':`<i class="chev">${fold?'▸':'▾'}</i>`}<b>${esc(s.name)}</b><span class="num">${s.start}〜</span><span class="r num">${fold&&nTodo?nTodo+'件・':''}${e?'残 '+dur(e):''}${a?'　済 '+dur(a):''}</span></div>`;
+    for(const t of all){let p0=null;if(!t.start&&c.isT){p0=cur;cur+=(t.est||0)*60000;}if(vis&&ts.includes(t)){if(fold)shown++;else{h+=taskRow(t,p0,c.isT);shown++;}}}}
+  if(list.length&&!shown)h+=`<div class="empty">${ui.hideDone?'未完了のタスクはありません。':'このセクションにタスクはありません。'}</div>`;
+  $('pane-left').innerHTML=h;}
+
+function inboxSorted(){return S.inbox.slice().sort((a,b)=>(a.order||0)-(b.order||0));}
+function renderInbox(){let h='<div class="pad" style="padding-bottom:0"><h2>やること</h2><p class="hint">日付を決めていないタスクの置き場です。▶ でいますぐ開始、クリックで編集できます。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="iadd">＋ やることを追加</button><button class="btn" data-act="ibulk">一括登録（Markdown・CSV）</button></div></div>';
+  const list=inboxSorted();if(!list.length)h+='<div class="empty">まだありません。<br>「＋ やることを追加」から登録してください。</div>';
+  for(const t of list){const p=proj(t.projectId),mo=mode(t.modeId);
+    h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
+     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}${t.keep?'<span>くり返し使う</span>':''}</div></div>
+     <div class="tt num"><b>${t.est||0}</b>分</div></div>`;}
+  $('rbody').innerHTML=h;}
+function inboxSheet(id){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',note:'',keep:false};if(!t)return;
+  openSheet(`<h3>${id?'やることの編集':'やることを追加'}</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
+  <div class="row"><div class="f"><label>プロジェクト</label><select id="f_prj">${prjOpts(t.projectId)}</select></div><div class="f"><label>モード</label><select id="f_mode">${modeOpts(t.modeId)}</select></div></div>
+  <div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div>
+  <div class="f"><label class="chk"><input type="checkbox" id="f_keep" ${t.keep?'checked':''}>開始してもリストに残す（くり返し使う）</label></div>
+  <div class="btns"><button class="btn pri" data-act="isave">${id?'保存':'追加'}</button><button class="btn" data-act="close">閉じる</button></div>
+  ${id?'<div class="btns"><button class="btn" data-act="itoday">今日のリストへ</button><button class="btn" data-act="imv" data-d="-1">↑ 上へ</button><button class="btn" data-act="imv" data-d="1">↓ 下へ</button><button class="btn dan" data-act="idel">削除</button></div>':''}`);
+  if(!id)setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
+
+/* ---------- カレンダー (.ics) 予定の取り込み ---------- */
+let calEvs=[];
+function dayRange(date){const a=tsFor(date,pad(S.settings.dayStart)+':00');return[a,a+864e5];}
+const calKey=e=>(e.uid||e.title)+'@'+e.begin;
+function icsUnesc(s){return String(s||'').replace(/\\n/gi,'\n').replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\\\/g,'\\');}
+function parseIcsDate(val,params){
+  val=val.trim();
+  const isDate=/VALUE=DATE/i.test(params)||/^\d{8}$/.test(val);
+  let m;
+  if(isDate&&(m=val.match(/^(\d{4})(\d{2})(\d{2})$/))){
+    return{ts:new Date(+m[1],+m[2]-1,+m[3],0,0,0,0).getTime(),allDay:true};
+  }
+  if(m=val.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/)){
+    const ts=m[7]?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]):new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime();
+    return{ts,allDay:false};
+  }
+  return null;
+}
+function parseICS(text){
+  const unfolded=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\r/g,'\n').replace(/\n[ \t]/g,'');
+  const lines=unfolded.split('\n');
+  const evs=[];let cur=null;
+  for(const line of lines){
+    if(line==='BEGIN:VEVENT'){cur={};continue;}
+    if(line==='END:VEVENT'){
+      if(cur&&cur.dtstart&&cur.status!=='CANCELLED'){
+        const end=cur.dtend||(cur.allDay?cur.dtstart+864e5:cur.dtstart+30*60000);
+        evs.push({uid:cur.uid||'',title:cur.summary||'（無題の予定）',begin:cur.dtstart,end:Math.max(cur.dtstart,end),allDay:!!cur.allDay,note:cur.desc||''});
+      }
+      cur=null;continue;
+    }
+    if(!cur)continue;
+    const ci=line.indexOf(':');if(ci<0)continue;
+    const left=line.slice(0,ci),val=line.slice(ci+1);
+    const semi=left.indexOf(';');
+    const prop=(semi>=0?left.slice(0,semi):left).toUpperCase();
+    const params=semi>=0?left.slice(semi+1):'';
+    if(prop==='UID')cur.uid=val.trim();
+    else if(prop==='SUMMARY')cur.summary=icsUnesc(val);
+    else if(prop==='DESCRIPTION')cur.desc=icsUnesc(val);
+    else if(prop==='STATUS')cur.status=val.trim().toUpperCase();
+    else if(prop==='DTSTART'){const p=parseIcsDate(val,params);if(p){cur.dtstart=p.ts;cur.allDay=p.allDay;}}
+    else if(prop==='DTEND'){const p=parseIcsDate(val,params);if(p)cur.dtend=p.ts;}
+  }
+  return evs;
+}
+function calSheet(evs){
+  const r=dayRange(view);
+  const dayStart0=new Date(view+'T00:00:00').getTime(),dayEnd0=dayStart0+864e5;
+  calEvs=evs.filter(e=>{
+    if(e.allDay)return e.begin<dayEnd0&&e.end>dayStart0;
+    return e.begin>=r[0]&&e.begin<r[1];
+  }).sort((a,b)=>a.begin-b.begin);
+  if(!calEvs.length){toast(view+' に該当する予定はありませんでした');return;}
+  const done=(S.days[view]&&S.days[view].cal)||[];
+  openSheet(`<h3>カレンダー予定の取込（${view.slice(5).replace('-','/')}）</h3>
+    ${calEvs.map((e,i)=>{const d=done.includes(calKey(e));const chk=!d&&!e.allDay;
+      return `<div class="f"><label class="chk" style="align-items:flex-start"><input type="checkbox" data-ce="${i}" ${chk?'checked':''} style="margin-top:3px"><span><b style="font-weight:700">${esc(e.title)}</b><br><small style="color:var(--usu)" class="num">${e.allDay?'終日':hm(e.begin)+'–'+hm(e.end)+'・'+dur(Math.max(1,(e.end-e.begin)/60000))}${d?'・取り込み済み':''}</small></span></label></div>`;}).join('')}
+    <div class="btns"><button class="btn pri" data-act="calsave">取り込む</button><button class="btn" data-act="close">閉じる</button></div>
+    <p class="hint">チェックした予定を、表示中の日（${view}）の未着手タスクとして追加します。</p>`);
+}
+
+/* ---------- 他アプリ JSON 取込 (tccm-import v1) ---------- */
+const SAMPLE_IMPORT_JSON=JSON.stringify({
+  format:'tccm-import',
+  version:1,
+  app:'sample-tracker',
+  exportedAt:new Date().toISOString(),
+  items:[
+    {externalId:'task-001',target:'task',date:today(),name:'企画書のドラフト作成',est:45,project:'制作',mode:'集中',section:'午前',note:'章立てから着手'},
+    {externalId:'done-001',target:'task',date:today(),name:'朝のメール確認',est:15,project:'生活',mode:'雑務',start:'08:30',end:'08:42',note:'返信完了'},
+    {externalId:'inbox-001',target:'inbox',name:'モニターアームの選定',est:20,project:'生活',mode:'作業',note:'価格と耐荷重を比較'},
+    {externalId:'routine-001',target:'routine',name:'週次レビュー',est:30,project:'生活',mode:'集中',section:'夕方',type:'weekly',days:[5]}
+  ]
+},null,2);
+
+let extDraft=null; // { items: [...], sources: [...], dupMode: 'skip'|'overwrite', rawText: '' }
+let extDupMode='skip';
+
+function parseTimeVal(val,date){
+  if(val==null||val==='')return null;
+  if(typeof val==='number'&&isFinite(val)){return val>1e11?val:val*1000;}
+  const s=String(val).trim();
+  let m;
+  if(m=s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/))return tsFor(date,pad(+m[1])+':'+m[2]);
+  const p=Date.parse(s);
+  return isNaN(p)?null:p;
+}
+function findExistingByExtKey(key){
+  if(!key)return null;
+  for(const d of Object.keys(S.days)){
+    const day=S.days[d];if(!day||!day.tasks)continue;
+    const t=day.tasks.find(x=>x.extKey===key);
+    if(t)return{kind:'task',date:d,item:t};
+  }
+  const ib=S.inbox.find(x=>x.extKey===key);
+  if(ib)return{kind:'inbox',item:ib};
+  const rt=S.routines.find(x=>x.extKey===key);
+  if(rt)return{kind:'routine',item:rt};
+  return null;
+}
+function isDupKey(key){
+  if(!key)return false;
+  return !!(findExistingByExtKey(key)||(S.importLog&&S.importLog[key]));
+}
+function parseExtJson(input,fallbackApp){
+  let obj=input;
+  if(typeof input==='string'){
+    const cleaned=input.replace(/^\uFEFF/,'').trim();
+    if(!cleaned)throw new Error('JSONが空です');
+    obj=JSON.parse(cleaned);
+  }
+  if(!obj||typeof obj!=='object')throw new Error('JSONオブジェクトまたは配列を指定してください');
+  const rawItems=[];
+  let app=fallbackApp||'external';
+  if(Array.isArray(obj)){
+    for(const it of obj)rawItems.push(it);
+  }else if(Array.isArray(obj.items)){
+    if(obj.app)app=String(obj.app).trim()||app;
+    for(const it of obj.items)rawItems.push(it);
+  }else if(obj.days&&typeof obj.days==='object'){
+    if(obj.app)app=String(obj.app).trim()||app;
+    else if(!fallbackApp)app='tccm-backup';
+    const pMap=new Map((obj.projects||[]).map(p=>[p.id,p.name]));
+    const mMap=new Map((obj.modes||[]).map(m=>[m.id,m.name]));
+    const sMap=new Map(((obj.settings&&obj.settings.sections)||[]).map(s=>[s.id,s.name]));
+    for(const d of Object.keys(obj.days)){
+      const tasks=(obj.days[d]&&obj.days[d].tasks)||[];
+      for(const t of tasks){
+        rawItems.push({
+          externalId:t.extKey?undefined:t.id,
+          extKey:t.extKey,
+          app:t.extApp||app,
+          target:'task',date:d,name:t.name,est:t.est,
+          project:pMap.get(t.projectId)||t.project||'',
+          projectId:t.projectId,
+          mode:mMap.get(t.modeId)||t.mode||'',
+          modeId:t.modeId,
+          section:sMap.get(t.section)||t.section||'',
+          sectionId:t.section,
+          start:t.start,end:t.end,note:t.note||''
+        });
+      }
+    }
+    for(const t of (obj.inbox||[])){
+      rawItems.push({
+        externalId:t.extKey?undefined:t.id,extKey:t.extKey,app:t.extApp||app,
+        target:'inbox',name:t.name,est:t.est,
+        project:pMap.get(t.projectId)||t.project||'',projectId:t.projectId,
+        mode:mMap.get(t.modeId)||t.mode||'',modeId:t.modeId,
+        note:t.note||'',keep:!!t.keep
+      });
+    }
+    for(const r of (obj.routines||[])){
+      rawItems.push({
+        externalId:r.extKey?undefined:r.id,extKey:r.extKey,app:r.extApp||app,
+        target:'routine',name:r.name,est:r.est,
+        project:pMap.get(r.projectId)||r.project||'',projectId:r.projectId,
+        mode:mMap.get(r.modeId)||r.mode||'',modeId:r.modeId,
+        section:sMap.get(r.section)||r.section||'',sectionId:r.section,
+        type:r.type,days:r.days,active:r.active
+      });
+    }
+  }else if(Array.isArray(obj.tasks)||Array.isArray(obj.inbox)||Array.isArray(obj.routines)){
+    if(obj.app)app=String(obj.app).trim()||app;
+    for(const t of (obj.tasks||[]))rawItems.push(Object.assign({target:'task'},t));
+    for(const t of (obj.inbox||[]))rawItems.push(Object.assign({target:'inbox'},t));
+    for(const r of (obj.routines||[]))rawItems.push(Object.assign({target:'routine'},r));
+  }else{
+    throw new Error('対応していないJSON形式です（items / tasks / inbox / days / 配列のいずれかが必要です）');
+  }
+
+  const out=[];
+  for(const raw of rawItems){
+    if(!raw||typeof raw!=='object')continue;
+    const name=String(raw.name||raw.title||raw.task||'').trim();
+    if(!name)continue;
+    let tgt=String(raw.target||'task').trim().toLowerCase();
+    if(tgt==='today')tgt='task';
+    if(!['task','inbox','routine'].includes(tgt))tgt='task';
+    const itemApp=String(raw.app||app||'external').trim()||'external';
+    const date=(raw.date&&/^\d{4}-\d{2}-\d{2}$/.test(String(raw.date).trim()))?String(raw.date).trim():view;
+    let startTs=parseTimeVal(raw.start,date);
+    let endTs=parseTimeVal(raw.end,date);
+    if(startTs&&endTs&&endTs<startTs)endTs+=864e5;
+    let est=raw.est!=null&&raw.est!==''?Math.max(0,Math.round(+raw.est||0)):null;
+    if(est==null){est=(startTs&&endTs)?Math.max(1,Math.round((endTs-startTs)/60000)):15;}
+    const rawStartStr=raw.start!=null?String(raw.start):'';
+    const extKey=raw.extKey?String(raw.extKey):(raw.externalId!=null&&String(raw.externalId).trim()!==''
+      ?`${itemApp}:${String(raw.externalId).trim()}`
+      :`${itemApp}:${tgt}:${tgt==='task'?date:''}:${name}:${rawStartStr}`);
+    out.push({
+      extApp:itemApp,
+      extKey,
+      target:tgt,
+      date:tgt==='task'?date:'',
+      name,
+      est,
+      project:String(raw.project||'').trim(),
+      projectId:raw.projectId?String(raw.projectId):'',
+      mode:String(raw.mode||'').trim(),
+      modeId:raw.modeId?String(raw.modeId):'',
+      section:String(raw.section||'').trim(),
+      sectionId:raw.sectionId?String(raw.sectionId):'',
+      start:startTs,
+      end:endTs,
+      note:String(raw.note||''),
+      keep:!!raw.keep,
+      type:['daily','weekdays','weekly'].includes(raw.type)?raw.type:'daily',
+      days:Array.isArray(raw.days)?raw.days.map(Number).filter(n=>n>=0&&n<=6):[],
+      active:raw.active!==false
+    });
+  }
+  return{app,items:out};
+}
+function resolveProjectId(name,id,create){
+  if(id&&S.projects.some(p=>p.id===id))return id;
+  if(!name)return '';
+  const hit=S.projects.find(p=>p.name.trim()===name);
+  if(hit)return hit.id;
+  if(!create)return '';
+  const np={id:uid(),name,color:PAL[S.projects.length%PAL.length]};
+  S.projects.push(np);
+  return np.id;
+}
+function resolveModeId(name,id){
+  if(id&&S.modes.some(m=>m.id===id))return id;
+  if(!name)return '';
+  const hit=S.modes.find(m=>m.name.trim()===name);
+  return hit?hit.id:'';
+}
+function resolveSectionId(name,id,startTs){
+  if(id&&S.settings.sections.some(s=>s.id===id))return id;
+  if(name){
+    const hit=S.settings.sections.find(s=>s.name.trim()===name);
+    if(hit)return hit.id;
+  }
+  if(startTs)return secAt(startTs).id;
+  return secs()[0].id;
+}
+function applyExtImport(draft,dupMode){
+  if(!draft||!draft.items.length)return{added:0,updated:0,skipped:0};
+  if(!S.importLog||typeof S.importLog!=='object')S.importLog={};
+  let added=0,updated=0,skipped=0;
+  for(const it of draft.items){
+    const existing=findExistingByExtKey(it.extKey);
+    const logged=!!S.importLog[it.extKey];
+    if((existing||logged)&&dupMode==='skip'){skipped++;continue;}
+
+    const prjId=resolveProjectId(it.project,it.projectId,true);
+    const modId=resolveModeId(it.mode,it.modeId);
+    const secId=resolveSectionId(it.section,it.sectionId,it.start);
+
+    if(existing&&dupMode==='overwrite'){
+      const ex=existing.item;
+      ex.name=it.name;ex.est=it.est;ex.projectId=prjId;ex.modeId=modId;ex.extApp=it.extApp;ex.extKey=it.extKey;
+      if(existing.kind==='task'){
+        ex.section=secId;
+        if(it.start&&it.end){ex.start=it.start;ex.end=it.end;delete ex.calBegin;}
+        else if(it.start&&!it.end){ex.calBegin=it.start;}
+        ex.note=it.note;
+      }else if(existing.kind==='inbox'){
+        ex.note=it.note;ex.keep=it.keep;
+      }else if(existing.kind==='routine'){
+        ex.section=secId;ex.type=it.type;ex.days=it.days;ex.active=it.active;
+      }
+      S.importLog[it.extKey]={app:it.extApp,target:it.target,date:it.date,at:Date.now(),id:ex.id};
+      updated++;
+      continue;
+    }
+
+    let createdId='';
+    if(it.target==='task'){
+      const d=dayW(it.date||view);
+      const isDone=!!(it.start&&it.end);
+      const noteText=(it.start&&!it.end&&!it.note.includes(hm(it.start)))
+        ?((it.note?it.note+'\n':'')+'開始予定 '+hm(it.start))
+        :it.note;
+      const t={
+        id:uid(),name:it.name,est:it.est,projectId:prjId,modeId:modId,section:secId,
+        start:isDone?it.start:null,end:isDone?it.end:null,
+        note:noteText,routineId:null,order:nextOrder(d),
+        extApp:it.extApp,extKey:it.extKey
+      };
+      if(it.start&&!it.end)t.calBegin=it.start;
+      d.tasks.push(t);
+      createdId=t.id;
+    }else if(it.target==='inbox'){
+      const o=S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1;
+      const ib={id:uid(),name:it.name,est:it.est,projectId:prjId,modeId:modId,note:it.note,keep:it.keep,order:o,extApp:it.extApp,extKey:it.extKey};
+      S.inbox.push(ib);
+      createdId=ib.id;
+    }else if(it.target==='routine'){
+      const r={id:uid(),name:it.name,est:it.est,projectId:prjId,modeId:modId,section:secId,type:it.type,days:it.days,active:it.active,extApp:it.extApp,extKey:it.extKey};
+      S.routines.push(r);
+      createdId=r.id;
+    }
+    S.importLog[it.extKey]={app:it.extApp,target:it.target,date:it.date,at:Date.now(),id:createdId};
+    added++;
+  }
+  save();
+  return{added,updated,skipped};
+}
+
+function buildExtPreviewHtml(){
+  if(!extDraft)return '';
+  const items=extDraft.items;
+  const apps=[...new Set(items.map(i=>i.extApp))];
+  let nTask=0,nInbox=0,nRoutine=0,nNew=0,nDup=0;
+  const newPrjs=new Set();
+  for(const i of items){
+    if(i.target==='task')nTask++;else if(i.target==='inbox')nInbox++;else nRoutine++;
+    if(isDupKey(i.extKey))nDup++;else nNew++;
+    if(i.project&&!S.projects.some(p=>p.name.trim()===i.project))newPrjs.add(i.project);
+  }
+  const willApply=extDupMode==='overwrite'?items.length:nNew;
+  return `<div class="prevbox" id="extprev">
+    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+      <b>取込プレビュー（全 ${items.length}件）</b>
+      <span class="hint" style="margin:0">アプリ：${esc(apps.join(' / ')||'—')}</span>
+    </div>
+    <p class="hint">タスク ${nTask}件・やること ${nInbox}件・ルーチン ${nRoutine}件　／　<b style="color:var(--matsu)">新規 ${nNew}件</b>・重複 ${nDup}件${newPrjs.size?'<br>自動作成プロジェクト：'+esc([...newPrjs].join('、')):''}</p>
+    <div class="radios">
+      <label><input type="radio" name="extdup" value="skip" ${extDupMode==='skip'?'checked':''}>新規のみ追加（重複はスキップ）</label>
+      <label><input type="radio" name="extdup" value="overwrite" ${extDupMode==='overwrite'?'checked':''}>重複項目を上書き更新</label>
+    </div>
+    <div class="prevlist">${items.slice(0,60).map(i=>{
+      const dup=isDupKey(i.extKey);
+      const stTag=dup?(extDupMode==='overwrite'?'<span class="tag upd">更新</span>':'<span class="tag dup">重複スキップ</span>'):'<span class="tag new">新規</span>';
+      const tgLabel=i.target==='task'?(i.start&&i.end?'実績':'タスク'):i.target==='inbox'?'やること':'ルーチン';
+      const subBits=[];
+      if(i.target==='task')subBits.push(i.date);
+      if(i.start&&i.end)subBits.push(hm(i.start)+'–'+hm(i.end));
+      else if(i.start)subBits.push('開始 '+hm(i.start));
+      subBits.push(i.est+'分');
+      if(i.project)subBits.push(i.project);
+      if(i.mode)subBits.push(i.mode);
+      return `<div class="previtem">${stTag}<span class="tag tgt">${tgLabel}</span><span style="flex:1;min-width:0"><b>${esc(i.name)}</b> <small class="num" style="color:var(--usu)">${esc(subBits.join('・'))}</small></span></div>`;
+    }).join('')}${items.length>60?`<div class="previtem"><small style="color:var(--usu)">ほか ${items.length-60}件</small></div>`:''}</div>
+    <div class="btns" style="margin-bottom:0">
+      <button class="btn pri" data-act="extcommit" ${willApply?'':'disabled'}>取り込む（${willApply}件）</button>
+      <button class="btn" data-act="extcancel">キャンセル</button>
+    </div>
+  </div>`;
+}
+
+function renderExt(){
+  let h=`<div class="pad">
+    <h2>他アプリ JSON 取込</h2>
+    <p class="hint">他のツール・アプリが出力した JSON（<code>tccm-import</code> v1 等）を、タスク・実績・やること・ルーチンとして重複なく取り込めます。</p>
+    ${buildExtPreviewHtml()}
+    <h2>1. 連携 JSON ファイル（登録して再読込）</h2>`;
+  if(hasFSA()){
+    h+=`<p class="hint">他アプリが書き出す JSON ファイルを登録しておくと、ボタンひとつで最新差分を再読込できます。</p>`;
+    if(extFiles.length){
+      for(const ef of extFiles){
+        const ts=ef.lastImport?new Date(ef.lastImport).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'未取込';
+        h+=`<div class="card"><div class="cb"><b>${esc(ef.name)}</b><small>${ef.app?esc(ef.app)+'・':''}最終取込：${ts}${ef.lastCount!=null?'（'+ef.lastCount+'件）':''}</small></div>
+          <button class="btn sm pri" data-act="extreload" data-id="${ef.id}">再読込</button>
+          <button class="btn sm dan" data-act="extunreg" data-id="${ef.id}">解除</button></div>`;
+      }
+    }else{
+      h+=`<p class="hint">登録済みの連携ファイルはまだありません。</p>`;
+    }
+    h+=`<div class="btns"><button class="btn pri" data-act="extreg">＋ 連携 JSON ファイルを追加</button>${extFiles.length>=2?'<button class="btn" data-act="extreloadall">すべて再読込</button>':''}</div>`;
+  }else{
+    h+=`<p class="hint">このブラウザ環境では File System Access API が利用できないため、下のファイル選択／ドラッグ＆ドロップまたは貼り付けをご利用ください。</p>`;
+  }
+
+  h+=`<h2>2. ファイル選択 / ドラッグ＆ドロップ</h2>
+    <div class="dropzone" id="extdrop" data-act="extpick">ここに JSON ファイルをドロップ（複数可）<br><small>またはクリックしてファイルを選択</small></div>
+    <h2>3. JSON テキスト貼り付け</h2>
+    <div class="f"><textarea id="exttext" class="mono" style="min-height:120px;font-size:13px" placeholder='{"format":"tccm-import","version":1,"app":"my-app","items":[...]}'>${esc(extDraft&&extDraft.rawText?extDraft.rawText:'')}</textarea></div>
+    <div class="btns"><button class="btn pri" data-act="extparse">プレビュー</button><button class="btn" data-act="extclear">クリア</button></div>
+    <details class="spec">
+      <summary>連携 JSON フォーマット仕様とサンプルコピー（tccm-import v1）</summary>
+      <p class="hint">ルート形式は <code>{"format":"tccm-import","version":1,"app":"アプリ名","items":[...]}</code> のほか、単なる配列・<code>{"tasks":[...]}</code>・<code>{"inbox":[...]}</code>・流帖/TCCM バックアップ形式も自動認識します。<br>
+      <code>target</code> は <code>"task"</code>（既定）/ <code>"inbox"</code> / <code>"routine"</code>。<code>start</code> と <code>end</code> が両方あると実績完了タスクになります。<code>externalId</code> を付けると再取込時に重複を自動判定します。</p>
+      <pre class="mono">${esc(SAMPLE_IMPORT_JSON)}</pre>
+      <div class="btns">
+        <button class="btn" data-act="extcopysample">サンプルをコピー</button>
+        <button class="btn pri" data-act="extsetsample">貼り付け欄にセット</button>
+      </div>
+    </details>
+  </div>`;
+  $('rbody').innerHTML=h;
+}
+
+async function registerExtFile(){
+  if(!hasFSA()){toast('この環境では対応していません');return;}
+  try{
+    const handles=await window.showOpenFilePicker({
+      multiple:true,
+      types:[{description:'JSON ファイル',accept:{'application/json':['.json']}}]
+    });
+    for(const h of handles){
+      const rec={id:uid(),name:h.name,app:'',handle:h,lastImport:0,lastCount:null};
+      try{
+        const f=await h.getFile();
+        const parsed=parseExtJson(await f.text(),h.name.replace(/\.json$/i,''));
+        rec.app=parsed.app;
+      }catch(e){}
+      await idbPut('extFiles',rec);
+    }
+    extFiles=await idbAll('extFiles');
+    renderRight();
+    toast(handles.length+'件の連携ファイルを登録しました');
+  }catch(e){if(e&&e.name!=='AbortError')toast('ファイル登録に失敗しました：'+(e.message||e));}
+}
+async function reloadExtFiles(ids){
+  const targets=ids?extFiles.filter(x=>ids.includes(x.id)):extFiles;
+  if(!targets.length)return;
+  const allItems=[],usedIds=[];
+  for(const ef of targets){
+    try{
+      let perm=await ef.handle.queryPermission({mode:'read'});
+      if(perm!=='granted')perm=await ef.handle.requestPermission({mode:'read'});
+      if(perm!=='granted'){toast(ef.name+' の読み取り許可が得られませんでした');continue;}
+      const f=await ef.handle.getFile();
+      const parsed=parseExtJson(await f.text(),ef.app||ef.name.replace(/\.json$/i,''));
+      allItems.push(...parsed.items);
+      ef.app=parsed.app;
+      usedIds.push(ef.id);
+    }catch(e){toast(ef.name+' の読込に失敗：'+(e.message||e));}
+  }
+  if(!allItems.length){toast('取り込めるアイテムがありませんでした');return;}
+  extDraft={items:allItems,sourceIds:usedIds,rawText:''};
+  renderRight();
+  $('rbody').scrollTop=0;
+}
+async function loadDroppedJsonFiles(fileList){
+  const files=[...fileList];if(!files.length)return;
+  const allItems=[];
+  for(const f of files){
+    try{
+      const txt=await f.text();
+      const parsed=parseExtJson(txt,f.name.replace(/\.json$/i,''));
+      allItems.push(...parsed.items);
+    }catch(e){toast(f.name+' の解析に失敗：'+(e.message||e));}
+  }
+  if(!allItems.length){toast('取り込めるアイテムがありませんでした');return;}
+  extDraft={items:allItems,sourceIds:[],rawText:''};
+  renderRight();
+  $('rbody').scrollTop=0;
+}
+
+/* ---------- やることの一括登録 (Markdown / CSV) ---------- */
+function parseEst(v){v=String(v==null?'':v).trim();if(!v)return null;let m;
+  if(m=v.match(/^(\d+):(\d{1,2})$/))return +m[1]*60+ +m[2];
+  if(m=v.match(/^(\d+)\s*時間\s*(\d+)\s*分$/))return +m[1]*60+ +m[2];
+  if(m=v.match(/^(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours|時間)$/i))return Math.round(+m[1]*60);
+  if(m=v.match(/^(\d+(?:\.\d+)?)\s*(?:分|m|min|mins|minutes)?$/i))return Math.round(+m[1]);return null;}
+function csvRows(text,delim){const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}
+    else if(c==='"')q=true;else if(c===delim){row.push(cur);cur='';}else if(c==='\n'){row.push(cur);rows.push(row);row=[];cur='';}else if(c!=='\r')cur+=c;}
+  if(cur!==''||row.length){row.push(cur);rows.push(row);}return rows.filter(r=>r.some(x=>x.trim()!==''));}
+const COLS={name:['タスク','タスク名','やること','名前','件名','name','task','title'],est:['見積','見積(分)','見積（分）','見積もり','分','時間','est','estimate','minutes','min'],prj:['プロジェクト','prj','project'],mode:['モード','mode'],note:['メモ','備考','note','memo','notes'],keep:['くり返し','繰り返し','残す','keep']};
+function rowsToItems(rows){if(!rows.length)return[];const head=rows[0].map(x=>x.trim().toLowerCase());const idx={};
+  for(const k in COLS){const i=head.findIndex(h=>COLS[k].includes(h));if(i>=0)idx[k]=i;}
+  let body=rows;if(idx.name!=null)body=rows.slice(1);else{idx.name=0;idx.est=1;idx.prj=2;idx.mode=3;idx.note=4;delete idx.keep;}
+  const out=[];for(const r of body){const g=k=>idx[k]!=null&&r[idx[k]]!=null?String(r[idx[k]]).trim():'';const name=g('name');if(!name)continue;
+    out.push({name,est:parseEst(g('est')),prj:g('prj'),mode:g('mode'),note:g('note'),keep:/^(1|true|yes|y|○|〇|残す|する)$/i.test(g('keep'))});}return out;}
+function mdLine(line,ctx){let t=line.replace(/^\s*(?:[-*+・]|\d+[.)])\s+/,'');const cb=t.match(/^\[( |x|X)\]\s*/);if(cb){if(cb[1]!==' ')return null;t=t.slice(cb[0].length);}
+  let est=null,prj=ctx.prj,mo=ctx.mode,m;
+  t=t.replace(/(^|\s)@(\S+)/g,(a,b,c)=>{prj=c;return ' ';}).replace(/(^|\s)#(\S+)/g,(a,b,c)=>{mo=c;return ' ';});
+  if(m=t.match(/[\s　]*[（(]\s*([\d.:]+\s*(?:時間\s*\d+\s*分|分|m|min|h|時間)?)\s*[）)]\s*$/i)){const e=parseEst(m[1]);if(e!=null){est=e;t=t.slice(0,m.index);}}
+  else if(m=t.match(/[\s　]+(\d+(?:\.\d+)?\s*(?:時間\s*\d+\s*分|分|m|min|h|時間))\s*$/i)){const e=parseEst(m[1]);if(e!=null){est=e;t=t.slice(0,m.index);}}
+  t=t.replace(/\*\*|__|`/g,'').trim();if(!t)return null;return{name:t,est,prj,mode:mo,note:'',keep:false};}
+function parseBulk(text){text=String(text||'').replace(/^\uFEFF/,'');const lines=text.split(/\r?\n/);const first=(lines.find(l=>l.trim())||'');
+  const isMd=/^\s*(?:[-*+・]\s|\d+[.)]\s|#{1,6}\s|\|)/.test(first);
+  if(!isMd){const d=first.includes('\t')?'\t':first.includes(',')?',':null;if(d)return rowsToItems(csvRows(text,d));}
+  const out=[],ctx={prj:'',mode:''};let table=[];const flush=()=>{if(table.length){out.push(...rowsToItems(table));table=[];}};
+  for(const raw of lines){const l=raw.trim();
+    if(l.startsWith('|')){const cells=l.replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());if(!cells.every(x=>/^:?-{2,}:?$/.test(x)))table.push(cells);continue;}
+    flush();if(!l||/^(-{3,}|\*{3,}|_{3,})$/.test(l)||l.startsWith('>'))continue;
+    const h=l.match(/^#{1,6}\s+(.+?)\s*#*$/);if(h){const n=h[1].trim();ctx.prj='';ctx.mode='';if(S.projects.some(p=>p.name===n))ctx.prj=n;else if(S.modes.some(p=>p.name===n))ctx.mode=n;continue;}
+    const it=mdLine(raw,ctx);if(it)out.push(it);}
+  flush();return out;}
+function bulkPreview(){const el=$('bprev');if(!el)return;const items=parseBulk($('f_bulk').value);
+  const np=[...new Set(items.map(i=>i.prj).filter(n=>n&&!S.projects.some(p=>p.name===n)))],nm=[...new Set(items.map(i=>i.mode).filter(n=>n&&!S.modes.some(p=>p.name===n)))];
+  let h=`<p class="hint"><b>${items.length}件</b>を登録します${np.length?'　新しいプロジェクト：'+esc(np.join('、')):''}${nm.length?'　新しいモード：'+esc(nm.join('、')):''}</p>`;
+  for(const i of items.slice(0,30))h+=`<div class="card" style="padding:6px 10px;margin-bottom:4px"><div class="cb"><b style="font-weight:400">${esc(i.name)}</b><small>${i.est!=null?i.est:15}分${i.prj?'・'+esc(i.prj):''}${i.mode?'・'+esc(i.mode):''}${i.keep?'・くり返し使う':''}${i.note?'・'+esc(i.note):''}</small></div></div>`;
+  if(items.length>30)h+=`<p class="hint">ほか ${items.length-30}件</p>`;el.innerHTML=h;}
+function bulkSheet(){openSheet(`<h3>やることを一括登録</h3>
+  <div class="f"><label>Markdown または CSV を貼り付け</label><textarea id="f_bulk" style="min-height:150px;font-size:14px" placeholder="- 確定申告の準備（60分） @生活 #集中&#10;- 本棚の整理 30分&#10;&#10;または&#10;タスク,見積,プロジェクト,モード,メモ&#10;年賀状を書く,45,生活,作業,"></textarea></div>
+  <div class="btns"><button class="btn" data-act="ibulkfile">ファイルから読み込む</button><button class="btn pri" data-act="ibulksave">登録</button><button class="btn" data-act="close">閉じる</button></div>
+  <div id="bprev"></div>
+  <p class="hint"><b>Markdown</b>：1行1件（「- 」や「- [ ]」付きでも可、「- [x]」は除外）。行末の「（30分）」「30分」「1h」は見積、「@名前」はプロジェクト、「#名前」はモードになります。見出し（## 生活 など）や表にも対応。<br>
+  <b>CSV</b>：1行目に列名（タスク・見積・プロジェクト・モード・メモ・くり返し）または「名前,見積,プロジェクト,モード,メモ」。</p>`);bulkPreview();}
+function fromInbox(id){const it=S.inbox.find(x=>x.id===id);if(!it)return null;const td=today(),d=dayW(td);
+  const t={id:uid(),name:it.name,est:it.est,projectId:it.projectId,modeId:it.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:it.note||'',routineId:null,order:nextOrder(d)};
+  if(it.extApp)t.extApp=it.extApp;
+  d.tasks.push(t);if(!it.keep)S.inbox=S.inbox.filter(x=>x!==it);return t;}
+function dropAt(d){const day=S.days[view],t=findTask(view,d.id);if(!day||!t)return;const full=sorted(day).filter(x=>!x.start&&x!==t);let idx,sec;
+  if(d.k<d.rows.length){const before=findTask(view,d.rows[d.k].dataset.row);sec=before.section;idx=full.indexOf(before);
+    if(d.k>0){const prev=findTask(view,d.rows[d.k-1].dataset.row);if(prev.section!==before.section){let hd=d.rows[d.k].previousElementSibling;while(hd&&!hd.classList.contains('sec'))hd=hd.previousElementSibling;
+      if(hd){const b=hd.getBoundingClientRect();if(d.y<b.top+b.height/2)sec=prev.section;}}}}
+  else{const last=findTask(view,d.rows[d.rows.length-1].dataset.row);sec=last.section;idx=full.indexOf(last)+1;}
+  if(idx<0)return;full.splice(idx,0,t);t.section=sec;full.forEach((x,i)=>{x.order=i+1;});save();}
+
+function repLabel(r){return r.type==='daily'?'毎日':r.type==='weekdays'?'平日':'毎週 '+(r.days||[]).slice().sort().map(d=>WD[d]).join('・');}
+function renderRoutine(){const g=ui.rgroup||'sec',td=today(),ss=secs();
+  const actR=S.routines.filter(r=>r.active),tsum=actR.filter(r=>applies(r,td)).reduce((m,r)=>m+(r.est||0),0);
+  let h=`<div class="pad" style="padding-bottom:0"><div class="seg">${[['sec','セクション別'],['mode','モード別'],['prj','プロジェクト別']].map(x=>`<button data-act="rgroup" data-g="${x[0]}" class="${g===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
+   <div class="kpi"><div><b class="num">${actR.length}</b><span>有効</span></div><div><b class="num">${S.routines.length-actR.length}</b><span>停止中</span></div><div><b class="num">${dur(tsum)}</b><span>今日の分の見積</span></div></div>
+   <div class="btns" style="margin-top:10px;margin-bottom:0"><button class="btn pri" data-act="radd">＋ ルーチンを追加</button><button class="btn ${ui.rhide?'pri':''}" data-act="rhide">${ui.rhide?'停止中を表示':'停止中を隠す'}</button></div></div>`;
+  if(!S.routines.length)h+='<div class="empty">ルーチンはまだありません。<br>「＋ ルーチンを追加」から登録してください。</div>';
+  let groups;
+  if(g==='sec')groups=ss.map(x=>({name:x.name,sub:x.start+'〜',f:r=>secIdx(r.section)===secIdx(x.id)}));
+  else{const src=g==='mode'?S.modes:S.projects,key=g==='mode'?'modeId':'projectId';
+    groups=src.map(x=>({name:x.name,color:x.color,f:r=>r[key]===x.id}));groups.push({name:'（なし）',color:'#7a756b',f:r=>!src.some(x=>x.id===r[key])});}
+  for(const gr of groups){let rs=S.routines.filter(gr.f);if(ui.rhide)rs=rs.filter(r=>r.active);if(!rs.length)continue;
+    rs.sort((a,b)=>secIdx(a.section)-secIdx(b.section)||a.name.localeCompare(b.name,'ja'));
+    const e=rs.filter(r=>r.active).reduce((m,r)=>m+(r.est||0),0);
+    h+=`<div class="sec">${gr.color?`<i class="dot" style="background:${esc(gr.color)}"></i>`:''}<b>${esc(gr.name)}</b>${gr.sub?`<span class="num">${gr.sub}</span>`:''}<span class="r num">${rs.length}件・${dur(e)}</span></div><div class="pad" style="padding-top:8px;padding-bottom:0">`;
+    for(const r of rs){const p=proj(r.projectId),mo=mode(r.modeId),sc=ss[secIdx(r.section)];
+      const bits=[];if(g!=='sec'&&sc)bits.push(esc(sc.name));bits.push(repLabel(r),(r.est||0)+'分');
+      h+=`<div class="card ${r.active?'':'off'}"><div class="cb" style="cursor:pointer" data-act="redit" data-id="${r.id}"><b>${esc(r.name)}</b><small>${bits.join('・')}${r.active?'':'・停止中'}</small>
+       <div class="tm" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">${g!=='prj'&&p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${g!=='mode'&&mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${r.extApp?`<span class="extb">${esc(r.extApp)}</span>`:''}</div></div>
+       <label class="sw"><input type="checkbox" data-rt="${r.id}" ${r.active?'checked':''}><span></span></label></div>`;}
+    h+='</div>';}
+  $('rbody').innerHTML=h;}
+
+function rangeDates(){if(range==='1')return[view];const n=+range,td=today(),a=[];for(let i=n-1;i>=0;i--)a.push(addDays(td,-i));return a;}
+function renderReview(){const ds=rangeDates();let tot=0,est=0,cnt=0;const bp={},bm={},bn={},bd=[];
+  for(const d of ds){let m=0;const day=S.days[d];if(day)for(const t of day.tasks){if(!(t.start&&t.end))continue;const a=act(t);tot+=a;est+=t.est||0;cnt++;m+=a;
+    const k=t.projectId&&proj(t.projectId)?t.projectId:'';bp[k]=(bp[k]||0)+a;const km=t.modeId&&mode(t.modeId)?t.modeId:'';bm[km]=(bm[km]||0)+a;bn[t.name]=(bn[t.name]||0)+a;}bd.push([d,m]);}
+  let h=`<div class="pad"><div class="seg">${[['1',view.slice(5).replace('-','/')],['7','7日間'],['30','30日間']].map(r=>`<button data-act="range" data-r="${r[0]}" class="${range===r[0]?'on':''}">${r[1]}</button>`).join('')}</div>
+   <div class="kpi"><div><b class="num">${dur(tot)}</b><span>実績合計</span></div><div><b class="num">${cnt}</b><span>完了タスク</span></div><div><b class="num">${est?Math.round(tot/est*100)+'%':'–'}</b><span>実績/見積</span></div></div>`;
+  if(ds.length>1){const mx=Math.max(1,...bd.map(x=>x[1]));h+=`<h2>日ごとの記録時間</h2><div class="days">${bd.map(x=>`<div class="${x[0]===today()?'t':''}" title="${x[0]}: ${dur(x[1])}" style="height:${x[1]/mx*100}%"></div>`).join('')}</div><p class="hint">1日平均 ${dur(tot/ds.length)}</p>`;}
+  h+='<h2>プロジェクト別</h2>';const ks=Object.keys(bp).sort((a,b)=>bp[b]-bp[a]);if(!ks.length)h+='<p class="hint">この期間の記録はありません。</p>';
+  for(const k of ks){const p=proj(k);h+=`<div class="bar"><div class="bl">${p?esc(p.name):'（なし）'}<span class="num">${dur(bp[k])}・${Math.round(bp[k]/tot*100)||0}%</span></div><div class="bt"><i style="width:${bp[k]/Math.max(1,tot)*100}%;--c:${p?esc(p.color):'#7a756b'}"></i></div></div>`;}
+  const ms=Object.keys(bm).sort((a,b)=>bm[b]-bm[a]);if(ms.length){h+='<h2>モード別</h2>';for(const k of ms){const p=mode(k);h+=`<div class="bar"><div class="bl">${p?esc(p.name):'（なし）'}<span class="num">${dur(bm[k])}・${Math.round(bm[k]/tot*100)||0}%</span></div><div class="bt"><i style="width:${bm[k]/Math.max(1,tot)*100}%;--c:${p?esc(p.color):'#7a756b'}"></i></div></div>`;}}
+  const ns=Object.keys(bn).sort((a,b)=>bn[b]-bn[a]).slice(0,8);if(ns.length){h+='<h2>時間を使ったタスク</h2>';for(const n of ns)h+=`<div class="bar"><div class="bl">${esc(n)}<span class="num">${dur(bn[n])}</span></div><div class="bt"><i style="width:${bn[n]/bn[ns[0]]*100}%"></i></div></div>`;}
+  h+=`<h2>書き出し（${view}）</h2><p class="hint">Obsidian のデイリーノート等に貼れる Markdown です。</p><div class="btns"><button class="btn pri" data-act="mdcopy">コピー</button><button class="btn" data-act="mdsave">.md で保存</button><button class="btn" data-act="mdshare">共有</button></div></div>`;
+  $('rbody').innerHTML=h;}
+
+function syncSettingHtml(){
+  if(syncPerm==='unsupported'){
+    return `<p class="hint">このブラウザ環境（または <code>file://</code> の一部環境）では File System Access API が利用できません。下の「バックアップ（JSON）」と「復元」で手動保存・読み込みをご利用ください（ブラウザ内 <code>localStorage</code> には常に自動保存されます）。</p>`;
+  }
+  const ts=+localStorage.getItem(KEY+'.sync')||0;
+  const dirty=localStorage.getItem(KEY+'.dirty')==='1';
+  if(!syncHandle){
+    return `<p class="hint">全データ（バックアップ JSON）を PC 上の任意のファイル（OneDrive / Google Drive / Dropbox 同期フォルダ内など）へ自動保存できます。</p>
+      <div class="btns">
+        <button class="btn pri" data-act="synclinknew">新規ファイルを作成して同期連携</button>
+        <button class="btn" data-act="synclinkexist">既存の JSON ファイルと同期連携</button>
+      </div>`;
+  }
+  const permWarn=syncPerm==='prompt'||syncPerm==='denied';
+  return `<div class="card"><div class="cb">
+      <b>${esc(syncName)}</b>
+      <small>状態：${permWarn?'再許可が必要（クリックで再開）':syncBusy?'保存中…':dirty?'未保存の変更あり':'同期済み'} ／ 最終保存：${ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだ'}</small>
+    </div></div>
+    ${permWarn?'<div class="btns"><button class="btn pri" data-act="syncresume">同期を再開（クリックで許可）</button></div>':''}
+    <div class="f"><label class="chk"><input type="checkbox" id="autoSync" ${S.settings.autoSync!==false?'checked':''}>変更時に連携ファイルへ自動で上書き保存する</label></div>
+    <div class="btns">
+      <button class="btn pri" data-act="syncnow">今すぐ保存</button>
+      <button class="btn" data-act="syncreload">保存先から再読込</button>
+      <button class="btn dan" data-act="syncunlink">連携解除</button>
+    </div>`;
+}
+function renderSetting(){const st=S.settings;
+  let h=`<div class="pad">
+  <h2>ローカル JSON 自動同期</h2>${syncSettingHtml()}
+  <h2>1日の区切り</h2><div class="f"><select id="dayStart">${Array.from({length:24},(_,i)=>`<option value="${i}" ${i===st.dayStart?'selected':''}>${pad(i)}:00 に日付を切り替える</option>`).join('')}</select></div>
+  <div class="f"><label class="chk"><input type="checkbox" id="optPrev" ${st.startFromPrev?'checked':''}>▶ で開始するとき、前のタスクの終了時刻を開始時刻にする</label></div>
+  <p class="hint">オフのときも、開始後に上部の黒いバーから前タスクの終了時刻に合わせられます。</p>
+  <div class="f"><label class="chk"><input type="checkbox" id="optWrap" ${st.wrap!==false?'checked':''}>長いタスク名を折り返して全文表示する</label></div>
+  <div class="f"><label class="chk"><input type="checkbox" id="optMulti" ${st.multi?'checked':''}>並行実行：実行中のタスクを止めずに、別のタスクも同時に記録する</label></div>
+  <h2>セクション</h2><div id="secl">${st.sections.map(s=>`<div class="srow" data-id="${s.id}"><input value="${esc(s.name)}" data-k="name"><input type="time" value="${s.start}" data-k="start"><button data-act="secdel" data-id="${s.id}">×</button></div>`).join('')}</div>
+  <div class="btns"><button class="btn" data-act="secadd">＋ 追加</button><button class="btn pri" data-act="secsave">保存</button></div>
+  <h2>プロジェクト</h2><div id="prjl">${S.projects.map(p=>`<div class="srow" data-id="${p.id}"><input value="${esc(p.name)}" data-k="name"><input type="color" value="${esc(p.color)}" data-k="color"><button data-act="prjdel" data-id="${p.id}">×</button></div>`).join('')}</div>
+  <div class="btns"><button class="btn" data-act="prjadd">＋ 追加</button><button class="btn pri" data-act="prjsave">保存</button></div>
+  <h2>モード</h2><p class="hint">タスクを「どんな状態で取り組むか」で分類します。</p><div id="modl">${S.modes.map(p=>`<div class="srow" data-id="${p.id}"><input value="${esc(p.name)}" data-k="name"><input type="color" value="${esc(p.color)}" data-k="color"><button data-act="rowdel">×</button></div>`).join('')}</div>
+  <div class="btns"><button class="btn" data-act="modadd">＋ 追加</button><button class="btn pri" data-act="modsave">保存</button></div>
+  <h2>カレンダー (.ics)</h2><p class="hint">Google カレンダーや Outlook 等からエクスポートした <code>.ics</code> ファイルを読み込み、表示中の日（${view}）の予定をタスクとして取り込めます。</p>
+  <div class="btns"><button class="btn" data-act="icsimport">.ics ファイルから予定を取り込む</button></div>
+  <h2>データ（流帖 v1.13 互換）</h2><p class="hint">流帖（nagarecho）のバックアップ JSON をそのまま復元でき、TCCM から出力した JSON も互換性を保ちます。</p>
+  <div class="btns"><button class="btn" data-act="backup">バックアップ（JSON）</button><button class="btn" data-act="restore">復元（JSON）</button><button class="btn" data-act="csv">全記録を CSV で保存</button></div>
+  <div class="btns"><button class="btn dan" data-act="wipe">すべて消去</button></div>
+  <p class="hint">TCCM ${VER}　／　ショートカット：<kbd class="mono">N</kbd> タスク追加・<kbd class="mono">Esc</kbd> 閉じる</p></div>`;
+  $('rbody').innerHTML=h;}
+
+/* ---------- シート ---------- */
+function openSheet(h){$('sheet').innerHTML=h;$('ovl').classList.add('on');}
+function closeSheet(){$('ovl').classList.remove('on');$('sheet').innerHTML='';pendingSyncHandle=null;pendingSyncData=null;}
+let askCb=null;function ask(msg,cb){$('askmsg').textContent=msg;askCb=cb;$('ask').classList.add('on');}
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2400);}
+const prjOpts=sel=>`<option value="">（なし）</option>`+S.projects.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
+const modeOpts=sel=>`<option value="">（なし）</option>`+S.modes.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
+const secOpts=sel=>secs().map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}（${s.start}〜）</option>`).join('');
+const cls=(p,m,sc)=>`<div class="row"><div class="f"><label>プロジェクト</label><select id="f_prj">${prjOpts(p)}</select></div><div class="f"><label>モード</label><select id="f_mode">${modeOpts(m)}</select></div></div><div class="f"><label>セクション</label><select id="f_sec">${secOpts(sc)}</select></div>`;
+const estField=v=>`<div class="f"><label>見積（分）</label><input id="f_est" type="number" inputmode="numeric" min="0" value="${v}"><div class="chips">${[5,10,15,30,45,60,90].map(n=>`<button data-act="chip" data-v="${n}" class="${n===v?'on':''}">${n}</button>`).join('')}</div></div>`;
+
+/* ---------- 後追い入力 ---------- */
+function lastEndOn(date,exId){const d=S.days[date];let m=0;if(d)for(const t of d.tasks)if(t.id!==exId&&t.end&&t.end>m)m=t.end;return m;}
+function missingRoutines(date){const d=S.days[date];const done=d?d.rdone:[];return S.routines.filter(r=>applies(r,date)&&!done.includes(r.id));}
+function recDefault(date,est,secId,exId){const now=Date.now();let st=lastEndOn(date,exId);
+  if(!st){const sc=S.settings.sections.find(x=>x.id===secId)||secs()[0];st=tsFor(date,sc.start);}
+  if(st+est*60000>now)st=Math.max(tsFor(date,pad(S.settings.dayStart)+':00'),now-est*60000);
+  return[st,Math.min(now,st+est*60000)];}
+const recFields=(st,en)=>`<div class="row"><div class="f"><label>開始</label><input type="time" id="f_rs" value="${hm(st)}"></div><div class="f"><label>終了</label><input type="time" id="f_re" value="${hm(en)}"></div></div>
+  <div class="chips" style="margin:-4px 0 10px"><button data-act="recprev">⇤ 前タスクの終了から</button><button data-act="recest">見積通りの終了</button></div>`;
+function readRec(date){const a=$('f_rs').value,b=$('f_re').value;if(!a||!b){toast('開始と終了を入れてください');return null;}
+  const s0=tsFor(date,a);let e=tsFor(date,b);if(e<s0)e+=864e5;
+  if(e>Date.now()+60000){toast('終了が現在時刻より後になっています');return null;}if(e-s0>18*3600e3){toast('開始・終了を確認してください');return null;}return[s0,e];}
+function recSheet(id){const t=findTask(view,id);if(!t)return;const d=recDefault(view,t.est||0,t.section,t.id);
+  openSheet(`<h3>実績を入力</h3><input type="hidden" id="f_id" value="${t.id}"><p style="margin:0 0 12px;font-weight:700;overflow-wrap:anywhere">${esc(t.name)}</p>
+  <p class="hint" style="margin-top:-8px">${view.slice(5).replace('-','/')}（${WD[dow(view)]}）の記録・見積 ${t.est||0}分</p>${recFields(d[0],d[1])}
+  <div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div>
+  <div class="btns"><button class="btn pri" data-act="recsave">記録する</button><button class="btn" data-act="close">閉じる</button><button class="btn" data-act="edit" data-id="${t.id}">編集</button></div>`);}
+function addSheet(){const isT=view===today();
+  openSheet(`<h3>タスクを追加</h3><div class="f"><label>タスク名</label><input id="f_name" placeholder="例：資料の構成をまとめる" enterkeyhint="done"></div>${estField(15)}
+  ${cls('','',ui.sec||(isT?secAt(Date.now()).id:secs()[0].id))}
+  ${isT?'<div class="f"><label class="chk"><input type="checkbox" id="f_now">いますぐ開始する（割り込み）</label></div>':''}
+  ${view<=today()?`<div class="f"><label class="chk"><input type="checkbox" id="f_rec" ${isT?'':'checked'}>済んだタスクとして記録する（開始・終了を指定）</label></div><div id="recbox" ${isT?'hidden':''}>${(()=>{const d=recDefault(view,15,ui.sec||secs()[0].id);return recFields(d[0],d[1]);})()}</div>`:''}
+  <div class="btns"><button class="btn pri" data-act="addsave">追加</button><button class="btn" data-act="close">閉じる</button></div>`);
+  setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
+function editSheet(id){const t=findTask(view,id);if(!t)return;const st=t.start?(t.end?'done':'run'):'todo';
+  let h=`<h3>タスクの編集</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}"></div>${estField(t.est||0)}
+  ${cls(t.projectId,t.modeId,t.section)}`;
+  if(st!=='todo')h+=`<div class="row"><div class="f"><label>開始</label><input type="time" id="f_st" value="${hm(t.start)}"></div><div class="f"><label>終了</label><input type="time" id="f_en" value="${t.end?hm(t.end):''}" ${st==='run'?'disabled':''}></div></div>`;
+  h+=`<div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div><div class="btns"><button class="btn pri" data-act="editsave">保存</button><button class="btn" data-act="close">閉じる</button></div><div class="btns">`;
+  if(st==='todo'&&view===today()&&!runs().length){const pe=prevEnd(t.id);if(pe)h+=`<button class="btn" data-act="startprev">▶ 前タスク終了（${hm(pe)}）から開始</button>`;}
+  if(st==='todo'&&view<=today())h+=`<button class="btn" data-act="rec" data-id="${t.id}">✎ 実績を入力（済んだことにする）</button>`;
+  if(st==='todo')h+=`<button class="btn" data-act="mv" data-d="-1">↑ 上へ</button><button class="btn" data-act="mv" data-d="1">↓ 下へ</button><button class="btn" data-act="tomorrow">翌日へ送る</button><button class="btn" data-act="toinbox">やることへ戻す</button>`;
+  if(st!=='todo'&&t.est&&(st==='run'?Date.now()-t.start>=t.est*60000:act(t)!==t.est))h+=`<button class="btn" data-act="endest">⏱ 終了を見積通り（${hm(t.start+t.est*60000)}）にする</button>`;
+  if(st==='done')h+=`<button class="btn" data-act="redo">もう一度やる</button><button class="btn" data-act="unstart">未着手に戻す</button>`;
+  if(!t.routineId)h+=`<button class="btn" data-act="mkroutine">ルーチンにする</button>`;
+  h+=`<button class="btn dan" data-act="del">削除</button></div>`;openSheet(h);}
+function routineSheet(id){const r=id?S.routines.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',section:secs()[0].id,type:'daily',days:[],active:true};if(!r)return;
+  openSheet(`<h3>${id?'ルーチンの編集':'ルーチンを追加'}</h3><input type="hidden" id="f_id" value="${r.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(r.name)}"></div>${estField(r.est||0)}
+  ${cls(r.projectId,r.modeId,r.section)}
+  <div class="f"><label>くり返し</label><select id="f_type"><option value="daily" ${r.type==='daily'?'selected':''}>毎日</option><option value="weekdays" ${r.type==='weekdays'?'selected':''}>平日（月〜金）</option><option value="weekly" ${r.type==='weekly'?'selected':''}>曜日を指定</option></select>
+   <div class="chips" id="f_days">${WD.map((w,i)=>`<button data-act="wd" data-v="${i}" class="${(r.days||[]).includes(i)?'on':''}">${w}</button>`).join('')}</div></div>
+  <div class="f"><label class="chk"><input type="checkbox" id="f_active" ${r.active?'checked':''}>有効</label></div>
+  <div class="btns"><button class="btn pri" data-act="rsave">保存</button><button class="btn" data-act="close">閉じる</button>${id?'<button class="btn dan" data-act="rdel">削除</button>':''}</div>`);
+  if(!id)setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
+const formVals=()=>({name:$('f_name').value.trim(),est:Math.max(0,Math.round(+$('f_est').value||0)),projectId:$('f_prj').value,modeId:$('f_mode').value,section:$('f_sec').value});
+
+/* ---------- 書き出し・クリップボード ---------- */
+function markdown(date){const day=S.days[date]||{tasks:[]};const list=sorted(day);const dn=list.filter(t=>t.start&&t.end),td=list.filter(t=>!t.start);
+  const ta=dn.reduce((m,t)=>m+act(t),0),te=dn.reduce((m,t)=>m+(t.est||0),0);
+  let s=`## TCCM ${date}（${WD[dow(date)]}）\n\n- 実績合計: ${dur(ta)} ／ 見積合計: ${dur(te)} ／ 完了: ${dn.length}件\n\n`;
+  if(dn.length){s+='| 開始 | 終了 | 実績(分) | 見積(分) | タスク | PRJ | モード | メモ |\n|---|---|---:|---:|---|---|---|---|\n';
+    for(const t of dn){const p=proj(t.projectId),mo=mode(t.modeId);s+=`| ${hm(t.start)} | ${hm(t.end)} | ${act(t)} | ${t.est||0} | ${t.name.replace(/\|/g,'｜')} | ${p?p.name:''} | ${mo?mo.name:''} | ${(t.note||'').replace(/\n/g,' ').replace(/\|/g,'｜')} |\n`;}}
+  if(td.length){s+='\n### 未完了\n';for(const t of td)s+=`- [ ] ${t.name}（${t.est||0}分）\n`;}return s;}
+function csv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';let s='\uFEFF日付,セクション,タスク,プロジェクト,モード,見積(分),開始,終了,実績(分),メモ\n';
+  for(const d of Object.keys(S.days).sort())for(const t of sorted(S.days[d])){const p=proj(t.projectId),mo=mode(t.modeId),sc=S.settings.sections.find(x=>x.id===t.section);
+    s+=[d,sc?sc.name:'',t.name,p?p.name:'',mo?mo.name:'',t.est||0,t.start?hm(t.start):'',t.end?hm(t.end):'',t.start&&t.end?act(t):'',t.note||''].map(q).join(',')+'\n';}return s;}
+function saveFile(name,mime,text){
+  const url=URL.createObjectURL(new Blob([text],{type:mime}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function fallbackCopy(text){
+  const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:-9999px;opacity:0';
+  document.body.appendChild(ta);ta.focus();ta.select();
+  let ok=false;try{ok=document.execCommand('copy');}catch(e){}
+  ta.remove();
+  toast(ok?'コピーしました':'コピーに失敗しました');
+}
+function copy(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>toast('コピーしました')).catch(()=>fallbackCopy(text));
+  }else fallbackCopy(text);
+}
+
+/* ---------- イベント ---------- */
+const A={
+ tab(d){tab=d.t;if(d.t!=='today'){rtab=d.t;ui.rtab=d.t;saveUi();}render();if(d.t==='today')$('pane-left').scrollTop=0;else $('rbody').scrollTop=0;},
+ rtab(d){rtab=d.t;tab=d.t;ui.rtab=d.t;saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;},
+ gosync(){if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;}else{tab='setting';rtab='setting';render();$('rbody').scrollTop=0;}},
+ day(d){view=+d.n?addDays(view,+d.n):today();render();},
+ add(){tab==='routine'?routineSheet(''):tab==='inbox'?inboxSheet(''):addSheet();},
+ addtask(){addSheet();},
+ iadd(){inboxSheet('');},
+ radd(){routineSheet('');},
+ close(){closeSheet();},
+ chip(d,el){$('f_est').value=d.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));},
+ wd(d,el){el.classList.toggle('on');$('f_type').value='weekly';},
+ addsave(){const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}const day=dayW(view);
+  let rec=null;if($('f_rec')&&$('f_rec').checked){rec=readRec(view);if(!rec)return;}
+  const t=Object.assign({id:uid(),start:null,end:null,note:'',routineId:null,order:nextOrder(day)},v);if(rec){t.start=rec[0];t.end=rec[1];t.section=secAt(rec[0]).id;}day.tasks.push(t);
+  if(rec){save();closeSheet();render();toast('記録しました　'+hm(rec[0])+'–'+hm(rec[1])+'（'+dur(act(t))+'）');return;}
+  const now=$('f_now')&&$('f_now').checked;save();closeSheet();if(now)startTask(view,t.id);else render();},
+ sortmode(){sortMode=!sortMode;render();},
+ mvrow(d){move(view,d.id,+d.d);render();},
+ iedit(d){inboxSheet(d.id);},
+ icsimport(){$('icsfile').value='';$('icsfile').click();},
+ calsave(){const pick=[...$('sheet').querySelectorAll('[data-ce]')].filter(x=>x.checked).map(x=>calEvs[+x.dataset.ce]);if(!pick.length){toast('予定が選ばれていません');return;}
+  const day=dayW(view);if(!day.cal)day.cal=[];
+  for(const e of pick){
+    const est=e.allDay?30:Math.max(1,Math.round((e.end-e.begin)/60000));
+    const sec=e.allDay?secs()[0].id:secAt(e.begin).id;
+    day.tasks.push({id:uid(),name:e.title,est,projectId:'',modeId:'',section:sec,start:null,end:null,
+      note:(e.allDay?'終日予定':'予定 '+hm(e.begin)+'–'+hm(e.end))+(e.note?'\n'+e.note:''),routineId:null,order:nextOrder(day),calBegin:e.allDay?null:e.begin});
+    if(!day.cal.includes(calKey(e)))day.cal.push(calKey(e));}
+  save();closeSheet();render();toast(pick.length+'件の予定を取り込みました');},
+ ibulk(){bulkSheet();},
+ ibulkfile(){$('ifile').value='';$('ifile').click();},
+ ibulksave(){const items=parseBulk($('f_bulk').value);if(!items.length){toast('登録できる行がありません');return;}
+  const idOf=(list,name)=>{if(!name)return '';let x=list.find(p=>p.name===name);if(!x){x={id:uid(),name,color:PAL[list.length%PAL.length]};list.push(x);}return x.id;};
+  let o=S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0);
+  for(const i of items)S.inbox.push({id:uid(),name:i.name,est:i.est!=null?i.est:15,projectId:idOf(S.projects,i.prj),modeId:idOf(S.modes,i.mode),note:i.note||'',keep:!!i.keep,order:++o});
+  save();closeSheet();render();toast(items.length+'件を登録しました');},
+ isave(){const name=$('f_name').value.trim();if(!name){toast('タスク名を入れてください');return;}
+  const v={name,est:Math.max(0,Math.round(+$('f_est').value||0)),projectId:$('f_prj').value,modeId:$('f_mode').value,note:$('f_note').value,keep:$('f_keep').checked};const id=$('f_id').value;
+  if(id)Object.assign(S.inbox.find(x=>x.id===id),v);else S.inbox.push(Object.assign({id:uid(),order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1},v));save();closeSheet();render();},
+ istart(d){const t=fromInbox(d.id);if(!t)return;save();view=today();if(!isWide())tab='today';startTask(view,t.id);$('pane-left').scrollTop=0;},
+ itoday(){const t=fromInbox($('f_id').value);if(!t)return;save();closeSheet();render();toast('今日のリストに追加しました');},
+ imv(d){const l=inboxSorted(),i=l.findIndex(x=>x.id===$('f_id').value),j=i+ +d.d;if(i<0||j<0||j>=l.length)return;const x=l[i];l[i]=l[j];l[j]=x;l.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
+ idel(){const id=$('f_id').value;ask('この「やること」を削除しますか？',()=>{S.inbox=S.inbox.filter(x=>x.id!==id);save();closeSheet();render();});},
+ toinbox(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);
+  S.inbox.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',note:t.note||'',keep:false,order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1});save();closeSheet();render();toast('やることへ戻しました');},
+ fsec(d){ui.sec=d.s;saveUi();render();},
+ fold(d){const f=new Set(ui.fold||[]);f.has(d.s)?f.delete(d.s):f.add(d.s);ui.fold=[...f];saveUi();const y=$('pane-left').scrollTop;renderToday();$('pane-left').scrollTop=y;},
+ foldall(){ui.fold=(ui.fold||[]).length?[]:secs().map(x=>x.id);saveUi();renderToday();},
+ hidedone(){ui.hideDone=!ui.hideDone;saveUi();renderToday();},
+ start(d){startTask(view,d.id);},
+ startprev(){const id=$('f_id').value;closeSheet();startTask(view,id,true);},
+ snap(){const t=runTask();if(!t)return;const pe=prevEnd(t.id);if(!pe||pe>=t.start)return;t.start=pe;t.section=secAt(pe).id;save();render();toast('開始を '+hm(pe)+' に合わせました');},
+ finish(d){finishRun(d.id);},
+ rec(d){recSheet(d.id);},
+ recsave(){const t=findTask(view,$('f_id').value);if(!t)return;const r=readRec(view);if(!r)return;t.start=r[0];t.end=r[1];t.section=secAt(r[0]).id;t.note=$('f_note').value;
+  save();closeSheet();render();toast('記録しました　'+hm(r[0])+'–'+hm(r[1])+'（'+dur(act(t))+'）');},
+ recprev(){const pe=lastEndOn(view,$('f_id')?$('f_id').value:'');if(!pe){toast('この日に終了したタスクがありません');return;}const len=readRec(view);
+  const keep=len?len[1]-len[0]:0;$('f_rs').value=hm(pe);if(keep)$('f_re').value=hm(Math.min(Date.now(),pe+keep));},
+ recest(){const a=$('f_rs').value;if(!a)return;const s0=tsFor(view,a),est=$('f_est')?+$('f_est').value||0:+((findTask(view,$('f_id')&&$('f_id').value)||{}).est||0);$('f_re').value=hm(Math.min(Date.now(),s0+est*60000));},
+ pastroutine(){const day=dayW(view);const rm=missingRoutines(view);for(const r of rm){day.rdone.push(r.id);day.tasks.push({id:uid(),name:r.name,est:r.est,projectId:r.projectId,modeId:r.modeId||'',section:r.section,start:null,end:null,note:'',routineId:r.id,order:nextOrder(day)});}
+  save();render();toast('ルーチンを'+rm.length+'件追加しました');},
+ finishest(d){finishEst(d.id);},
+ endest(){const t=findTask(view,$('f_id').value);if(!t||!t.start)return;if(!t.end){closeSheet();finishEst(t.id);return;}
+  const e=t.start+(t.est||0)*60000;if(e>Date.now()){toast('見積通りの終了時刻がまだ来ていません');return;}t.end=e;save();closeSheet();render();toast('終了を '+hm(e)+' にしました（見積通り）');},
+ pause(d){pauseRun(d.id);},
+ multi(){S.settings.multi=!S.settings.multi;save();render();toast(S.settings.multi?'並行実行ON：実行中のタスクを止めずに別のタスクを開始できます':'並行実行OFF：開始すると実行中のタスクは終了します');},
+ edit(d){editSheet(d.id);},
+ editsave(){const t=findTask(view,$('f_id').value);if(!t)return;const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}Object.assign(t,v);t.note=$('f_note').value;
+  if(t.start&&$('f_st')&&$('f_st').value){t.start=tsFor(view,$('f_st').value);if(t.end&&$('f_en').value){let e=tsFor(view,$('f_en').value);if(e<t.start)e+=864e5;t.end=e;}
+   if(!t.end&&t.start>Date.now())t.start=Date.now();}
+  save();closeSheet();render();},
+ mv(d){move(view,$('f_id').value,+d.d);render();toast(+d.d<0?'上へ移動':'下へ移動');},
+ tomorrow(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
+ redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);d.tasks.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)});save();closeSheet();view=td;render();toast('今日に追加しました');},
+ unstart(){const t=findTask(view,$('f_id').value);if(!t)return;t.start=null;t.end=null;save();closeSheet();render();},
+ mkroutine(){const t=findTask(view,$('f_id').value);if(!t)return;const r={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:t.section,type:'daily',days:[],active:true};S.routines.push(r);t.routineId=r.id;
+  dayW(view).rdone.push(r.id);save();closeSheet();render();toast('ルーチン（毎日）に登録しました');},
+ del(){const id=$('f_id').value;ask('このタスクを削除しますか？',()=>{const day=S.days[view];S.runs=S.runs.filter(x=>x.id!==id);day.tasks=day.tasks.filter(t=>t.id!==id);save();closeSheet();render();});},
+ carry(){const td=today(),d=dayW(td);let n=0;for(let i=14;i>=1;i--){const od=S.days[addDays(td,-i)];if(!od)continue;const mv=od.tasks.filter(t=>!t.start&&!t.routineId);od.tasks=od.tasks.filter(t=>!mv.includes(t));
+   for(const t of mv){t.order=nextOrder(d);t.section=secAt(Date.now()).id;d.tasks.push(t);n++;}}save();render();toast(n+'件を今日へ移しました');},
+ redit(d){routineSheet(d.id);},
+ rgroup(d){ui.rgroup=d.g;saveUi();renderRight();$('rbody').scrollTop=0;},
+ rhide(){ui.rhide=!ui.rhide;saveUi();renderRight();},
+ rsave(){const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}const id=$('f_id').value;const type=$('f_type').value;
+  const days=[...$('f_days').querySelectorAll('.on')].map(b=>+b.dataset.v);if(type==='weekly'&&!days.length){toast('曜日を選んでください');return;}
+  const o=Object.assign(v,{type,days,active:$('f_active').checked});if(id)Object.assign(S.routines.find(r=>r.id===id),o);else S.routines.push(Object.assign({id:uid()},o));save();closeSheet();render();},
+ rdel(){const id=$('f_id').value;ask('このルーチンを削除しますか？（過去の記録は残ります）',()=>{S.routines=S.routines.filter(r=>r.id!==id);save();closeSheet();render();});},
+ range(d){range=d.r;renderRight();},
+ mdshare(){const m=markdown(view);if(navigator.share){navigator.share({title:'TCCM '+view,text:m}).catch(e=>{if(e&&e.name!=='AbortError')copy(m);});}else copy(m);},
+ mdcopy(){copy(markdown(view));},
+ mdsave(){saveFile('TCCM_'+view+'.md','text/markdown;charset=utf-8',markdown(view));},
+ secadd(){$('secl').insertAdjacentHTML('beforeend',`<div class="srow" data-id="${uid()}"><input placeholder="名前" data-k="name"><input type="time" value="12:00" data-k="start"><button data-act="rowdel">×</button></div>`);},
+ rowdel(d,el){el.parentNode.remove();},
+ secdel(d,el){if($('secl').children.length<=1){toast('セクションは1つ以上必要です');return;}el.parentNode.remove();},
+ secsave(){const rows=[...$('secl').children].map(r=>({id:r.dataset.id,name:r.querySelector('[data-k=name]').value.trim(),start:r.querySelector('[data-k=start]').value})).filter(s=>s.name&&s.start);
+  if(!rows.length){toast('セクションは1つ以上必要です');return;}S.settings.sections=rows;save();render();toast('保存しました');},
+ prjadd(){$('prjl').insertAdjacentHTML('beforeend',`<div class="srow" data-id="${uid()}"><input placeholder="プロジェクト名" data-k="name"><input type="color" value="#3a5a78" data-k="color"><button data-act="rowdel">×</button></div>`);},
+ prjdel(d,el){el.parentNode.remove();},
+ prjsave(){S.projects=[...$('prjl').children].map(r=>({id:r.dataset.id,name:r.querySelector('[data-k=name]').value.trim(),color:r.querySelector('[data-k=color]').value})).filter(p=>p.name);save();render();toast('保存しました');},
+ modadd(){$('modl').insertAdjacentHTML('beforeend',`<div class="srow" data-id="${uid()}"><input placeholder="モード名" data-k="name"><input type="color" value="#3a5a78" data-k="color"><button data-act="rowdel">×</button></div>`);},
+ modsave(){S.modes=[...$('modl').children].map(r=>({id:r.dataset.id,name:r.querySelector('[data-k=name]').value.trim(),color:r.querySelector('[data-k=color]').value})).filter(p=>p.name);save();render();toast('保存しました');},
+ synclinknew(){linkNewSyncFile();},
+ synclinkexist(){linkExistingSyncFile();},
+ async syncload(){
+  if(!pendingSyncHandle||!pendingSyncData){closeSheet();return;}
+  syncHandle=pendingSyncHandle;syncName=syncHandle.name||'TCCM_backup.json';syncPerm='granted';
+  S=pendingSyncData;
+  await idbPut('handles',{key:'sync',handle:syncHandle,name:syncName,linkedAt:Date.now()});
+  localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','0');localStorage.setItem(KEY+'.sync',String(Date.now()));
+  closeSheet();view=today();render();toast('ファイルを読み込み同期連携しました');
+ },
+ async syncpush(){
+  if(!pendingSyncHandle){closeSheet();return;}
+  syncHandle=pendingSyncHandle;syncName=syncHandle.name||'TCCM_backup.json';syncPerm='granted';
+  await idbPut('handles',{key:'sync',handle:syncHandle,name:syncName,linkedAt:Date.now()});
+  closeSheet();await writeSyncFile(true);render();
+ },
+ syncnow(){writeSyncFile(true);},
+ syncresume(){resumeSyncPerm(false);},
+ syncreload(){reloadFromSyncFile();},
+ syncunlink(){ask('ローカル JSON ファイルとの同期連携を解除しますか？（PC上のファイルは削除されません）',async()=>{
+  clearTimeout(syncTimer);syncHandle=null;syncName='';syncPerm=hasFSA()?'none':'unsupported';
+  await idbDel('handles','sync');render();toast('同期連携を解除しました');});},
+ extreg(){registerExtFile();},
+ extreload(d){reloadExtFiles([d.id]);},
+ extreloadall(){reloadExtFiles(null);},
+ async extunreg(d){await idbDel('extFiles',d.id);extFiles=await idbAll('extFiles');renderRight();toast('連携ファイルを解除しました');},
+ extpick(){$('extfile').value='';$('extfile').click();},
+ extparse(){
+  const ta=$('exttext');if(!ta)return;
+  try{
+    const parsed=parseExtJson(ta.value,'');
+    if(!parsed.items.length){toast('取り込めるアイテムがありませんでした');return;}
+    extDraft={items:parsed.items,sourceIds:[],rawText:ta.value};
+    renderRight();$('rbody').scrollTop=0;
+  }catch(e){toast('JSON解析エラー：'+(e.message||e));}
+ },
+ extclear(){const ta=$('exttext');if(ta)ta.value='';extDraft=null;renderRight();},
+ extcancel(){extDraft=null;renderRight();},
+ async extcommit(){
+  if(!extDraft)return;
+  const srcIds=extDraft.sourceIds||[];
+  const res=applyExtImport(extDraft,extDupMode);
+  const now=Date.now();
+  for(const id of srcIds){
+    const ef=extFiles.find(x=>x.id===id);
+    if(ef){ef.lastImport=now;ef.lastCount=res.added+res.updated;await idbPut('extFiles',ef);}
+  }
+  extDraft=null;
+  render();
+  toast(`取込完了：新規 ${res.added}件・更新 ${res.updated}件・スキップ ${res.skipped}件`);
+ },
+ extcopysample(){copy(SAMPLE_IMPORT_JSON);},
+ extsetsample(){const ta=$('exttext');if(ta){ta.value=SAMPLE_IMPORT_JSON;A.extparse();}},
+ backup(){saveFile('TCCM_backup_'+today()+'.json','application/json',JSON.stringify(S,null,1));},
+ restore(){$('file').value='';$('file').click();},
+ csv(){saveFile('TCCM_'+today()+'.csv','text/csv;charset=utf-8',csv());},
+ wipe(){ask('すべてのデータを消去します。元に戻せません。よろしいですか？',()=>{S=defaults();save();view=today();render();toast('消去しました');});},
+ askyes(){$('ask').classList.remove('on');const f=askCb;askCb=null;if(f)f();},
+ askno(){$('ask').classList.remove('on');askCb=null;}
+};
+
+document.addEventListener('click',e=>{
+  if(e.target===$('ovl')){closeSheet();return;}
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const f=A[el.dataset.act];if(f)f(el.dataset,el);
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='dpick'&&e.target.value){view=e.target.value;render();return;}
+  if(e.target.name==='extdup'){extDupMode=e.target.value;renderRight();return;}
+  if(e.target.id==='f_rec'){$('recbox').hidden=!e.target.checked;const n=$('f_now');if(n&&e.target.checked)n.checked=false;return;}
+  if(e.target.id==='f_now'&&e.target.checked&&$('f_rec')){$('f_rec').checked=false;$('recbox').hidden=true;}
+  if(e.target.id==='optWrap'){S.settings.wrap=e.target.checked;save();render();return;}
+  if(e.target.dataset.rt){const r=S.routines.find(x=>x.id===e.target.dataset.rt);if(r){r.active=e.target.checked;save();const y=$('rbody').scrollTop;render();$('rbody').scrollTop=y;toast(r.active?'有効にしました':'停止しました');}return;}
+  if(e.target.id==='optMulti'){S.settings.multi=e.target.checked;save();renderToday();return;}
+  if(e.target.id==='optPrev'){S.settings.startFromPrev=e.target.checked;save();return;}
+  if(e.target.id==='autoSync'){S.settings.autoSync=e.target.checked;localStorage.setItem(KEY,JSON.stringify(S));return;}
+  if(e.target.id==='dayStart'){S.settings.dayStart=+e.target.value;save();view=today();render();toast('保存しました');}
+});
+document.addEventListener('input',e=>{if(e.target.id==='f_bulk')bulkPreview();});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.id==='f_name'){const b=$('sheet').querySelector('.btn.pri');if(b)b.click();return;}
+  if(e.key==='Escape'){
+    if($('ask').classList.contains('on')){A.askno();return;}
+    if($('ovl').classList.contains('on')){closeSheet();return;}
+    if(sortMode){sortMode=false;renderToday();return;}
+  }
+  if((e.key==='n'||e.key==='N')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    const tag=(document.activeElement&&document.activeElement.tagName||'').toUpperCase();
+    if(['INPUT','TEXTAREA','SELECT'].includes(tag)||(document.activeElement&&document.activeElement.isContentEditable))return;
+    if($('ovl').classList.contains('on')||$('ask').classList.contains('on'))return;
+    e.preventDefault();addSheet();
+  }
+});
+
+/* Drag & drop for external JSON files */
+document.addEventListener('dragover',e=>{const dz=e.target.closest('#extdrop');if(dz){e.preventDefault();dz.classList.add('over');}});
+document.addEventListener('dragleave',e=>{const dz=e.target.closest('#extdrop');if(dz)dz.classList.remove('over');});
+document.addEventListener('drop',e=>{const dz=e.target.closest('#extdrop');if(!dz)return;e.preventDefault();dz.classList.remove('over');if(e.dataTransfer&&e.dataTransfer.files)loadDroppedJsonFiles(e.dataTransfer.files);});
+
+$('extfile').addEventListener('change',e=>{if(e.target.files)loadDroppedJsonFiles(e.target.files);});
+$('icsfile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{calSheet(parseICS(r.result));}catch(err){toast('.ics ファイルの読み込みに失敗しました');}};
+  r.readAsText(f);
+});
+$('ifile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let t;const buf=new Uint8Array(r.result);
+  try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(x){try{t=new TextDecoder('shift_jis').decode(buf);}catch(y){t=new TextDecoder().decode(buf);}}
+  const ta=$('f_bulk');if(ta){ta.value=t;bulkPreview();}};r.readAsArrayBuffer(f);});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{
+  const j=normalizeData(JSON.parse(r.result));if(!j)throw 0;
+  ask('現在のデータをバックアップの内容で置き換えます。よろしいですか？',()=>{S=j;save();view=today();render();toast('復元しました');});
+}catch(x){toast('TCCM / 流帖のバックアップファイルではありません');}};r.readAsText(f);});
+
+/* タスク並べ替えドラッグ */
+document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-hd]');if(!h)return;e.preventDefault();const row=h.closest('.task');drag={id:h.dataset.hd,row,k:null,rows:[],y:0};row.classList.add('drag');try{h.setPointerCapture(e.pointerId);}catch(x){}});
+document.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();const mn=$('pane-left'),r=mn.getBoundingClientRect();
+  if(e.clientY<r.top+50)mn.scrollTop-=14;else if(e.clientY>r.bottom-50)mn.scrollTop+=14;
+  const rows=[...mn.querySelectorAll('[data-row]')].filter(x=>x!==drag.row);rows.forEach(x=>x.classList.remove('dropb','dropa'));
+  let k=rows.length;for(let i=0;i<rows.length;i++){const b=rows[i].getBoundingClientRect();if(e.clientY<b.top+b.height/2){k=i;break;}}
+  drag.k=k;drag.rows=rows;drag.y=e.clientY;if(k<rows.length)rows[k].classList.add('dropb');else if(rows.length)rows[rows.length-1].classList.add('dropa');});
+const endDrag=e=>{if(!drag)return;const d=drag;drag=null;const y=$('pane-left').scrollTop;if(e.type==='pointerup'&&d.k!=null&&d.rows.length)dropAt(d);renderToday();$('pane-left').scrollTop=y;};
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+
+/* レスポンシブ切替 */
+let lastWide=isWide();
+window.addEventListener('resize',()=>{const w=isWide();if(w!==lastWide){lastWide=w;render();}});
+
+/* ---------- 時計 ---------- */
+let lastDay=today(),lastMin=-1;
+setInterval(()=>{if(drag)return;const td=today();if(td!==lastDay){if(view===lastDay)view=td;lastDay=td;render();return;}
+  document.querySelectorAll('.estb').forEach(b=>{const e=+b.dataset.e;b.hidden=!(e&&Date.now()-+b.dataset.s>=e*60000);});
+  document.querySelectorAll('.el[data-s]').forEach(el=>{const ms=Date.now()-+el.dataset.s,e=+el.dataset.e;el.textContent=hms(ms);el.classList.toggle('over',!!e&&ms>e*60000);});
+  const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;}else renderHead();}
+},1000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(syncTimer){clearTimeout(syncTimer);syncTimer=null;writeSyncFile(false);}}
+  else if(!$('ovl').classList.contains('on'))render();
+});
+
+render();
+initFS();
+</script>
+</body>
+</html>

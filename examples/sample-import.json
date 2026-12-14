@@ -1,0 +1,52 @@
+{
+  "format": "tccm-import",
+  "version": 1,
+  "app": "sample-tracker",
+  "exportedAt": "2026-12-14T09:00:00+09:00",
+  "items": [
+    {
+      "externalId": "plan-001",
+      "target": "task",
+      "date": "2026-12-14",
+      "name": "仕様書のレビューと構成整理",
+      "est": 30,
+      "project": "制作",
+      "mode": "集中",
+      "section": "午前",
+      "note": "重要箇所のチェックリストを作成"
+    },
+    {
+      "externalId": "done-001",
+      "target": "task",
+      "date": "2026-12-14",
+      "name": "朝のメール・連絡確認",
+      "est": 15,
+      "project": "生活",
+      "mode": "雑務",
+      "start": "08:30",
+      "end": "08:42",
+      "note": "急ぎの返信を完了"
+    },
+    {
+      "externalId": "inbox-001",
+      "target": "inbox",
+      "name": "モニターアームの選定と価格比較",
+      "est": 20,
+      "project": "環境整備",
+      "mode": "作業",
+      "note": "耐荷重とクランプ幅を確認する"
+    },
+    {
+      "externalId": "routine-001",
+      "target": "routine",
+      "name": "週次ふりかえり",
+      "est": 30,
+      "project": "生活",
+      "mode": "集中",
+      "section": "夕方",
+      "type": "weekly",
+      "days": [5],
+      "active": true
+    }
+  ]
+}
