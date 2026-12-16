@@ -247,6 +247,87 @@ details.spec pre{background:var(--washi);border:1px solid var(--line);border-rad
 a.btn{text-decoration:none;color:var(--sumi)}
 a.btn.pri{color:#fff}
 
+/* Dashboard toggle button & full-width view */
+.dashbtn{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:5px 10px;border-radius:4px;font-size:12.5px;font-weight:700;
+  border:1px solid var(--sumi);background:var(--paper);color:var(--sumi);
+  white-space:nowrap;transition:background .12s,color .12s,border-color .12s;
+}
+.dashbtn:hover{background:#efe7d7}
+.dashbtn.on{background:var(--sumi);color:var(--washi);border-color:var(--sumi)}
+#pane-dash{display:none;flex:1;min-height:0;overflow-y:auto;background:var(--washi)}
+body.dash-on #body,body.dash-on nav,body.dash-on .fab{display:none !important}
+body.dash-on #pane-dash{display:block}
+.dash-wrap{max-width:1480px;margin:0 auto;padding:14px 12px 48px}
+.dash-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.dash-head h1{margin:0;font-size:18px;letter-spacing:.12em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-head .dash-sub{font-size:12px;color:var(--usu);font-weight:500;letter-spacing:0}
+.dash-panel{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:12px}
+.dash-fbar{display:flex;flex-direction:column;gap:10px}
+.dash-frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-presets{display:flex;gap:5px;flex-wrap:wrap}
+.dash-presets button{border:1px solid var(--line);border-radius:14px;padding:4px 11px;font-size:12px;background:var(--washi);color:var(--sumi)}
+.dash-presets button:hover{border-color:var(--sumi)}
+.dash-presets button.on{background:var(--sumi);color:var(--washi);border-color:var(--sumi);font-weight:700}
+.dash-dates{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.dash-dates input[type=date]{width:auto;padding:4px 8px;font-size:12.5px;height:32px;background:var(--washi)}
+.dash-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.dash-ctrl select{width:auto;min-width:148px;padding:5px 8px;font-size:13px;height:34px;background:var(--washi)}
+.dash-ctrl input[type=search]{flex:1;min-width:180px;padding:5px 10px;font-size:13px;height:34px;background:var(--washi)}
+.dash-ctrl .chk{font-size:12.5px;white-space:nowrap;padding:0 2px}
+.dash-ctrl .chk input{width:16px;height:16px}
+.dash-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.dash-kpi{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.dash-kpi .kl{font-size:11px;color:var(--usu);letter-spacing:.08em}
+.dash-kpi .kv{font-size:22px;font-weight:700;margin-top:4px;line-height:1.2;color:var(--sumi)}
+.dash-kpi .ks{font-size:11px;color:var(--usu);margin-top:3px}
+.dash-charts{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}
+.dash-box{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 14px;min-width:0}
+.dash-box h2{margin:0 0 10px;font-size:13.5px;letter-spacing:.12em;border-bottom:1px solid var(--line);padding-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dash-box h2 small{font-size:11px;font-weight:500;color:var(--usu);letter-spacing:0}
+.dash-pbar{display:block;width:100%;text-align:left;padding:6px 8px;margin:2px 0;border-radius:4px;transition:background .12s}
+.dash-pbar:hover{background:rgba(43,42,40,.05)}
+.dash-pbar.on{background:rgba(200,64,47,.1);outline:1px solid var(--shu)}
+.dash-pbar .bl{display:flex;align-items:center;gap:6px;font-size:13px}
+.dash-pbar .bl .pn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-pbar .bl .pv{margin-left:auto;color:var(--usu);font-size:12px;white-space:nowrap}
+.dash-pbar .bt{height:8px;background:#e6dfcf;border-radius:3px;margin-top:4px;overflow:hidden}
+.dash-pbar .bt i{display:block;height:100%;background:var(--c,var(--ai));border-radius:3px}
+.dash-trend{display:flex;align-items:flex-end;gap:4px;height:152px;padding:18px 2px 24px;overflow-x:auto;scrollbar-width:thin}
+.dash-tcol{flex:1 0 28px;max-width:52px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;cursor:pointer;border-radius:3px;padding:0 2px}
+.dash-tcol:hover{background:rgba(43,42,40,.05)}
+.dash-tcol .tval{font-size:10px;color:var(--usu);margin-bottom:3px;white-space:nowrap;line-height:1}
+.dash-tcol .tbar{width:100%;max-width:28px;background:var(--ai);border-radius:2px 2px 0 0;min-height:2px;transition:height .15s}
+.dash-tcol.zero .tbar{background:#e2dac9;min-height:2px}
+.dash-tcol.today .tbar{background:var(--shu)}
+.dash-tcol .tlab{position:absolute;bottom:-20px;font-size:10px;color:var(--usu);white-space:nowrap}
+.dash-tcol.today .tlab{color:var(--shu);font-weight:700}
+.dash-tbl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.dash-tbl-head h2{margin:0;border:0;padding:0;font-size:14px;letter-spacing:.12em}
+.dash-tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.dash-tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+.dash-tbl th{text-align:left;padding:9px 10px;background:#ece5d6;border-bottom:1.5px solid var(--sumi);font-size:11.5px;color:var(--sumi);letter-spacing:.06em;white-space:nowrap}
+.dash-tbl td{padding:8px 10px;border-bottom:1px solid #e6dfcf;vertical-align:top;line-height:1.45}
+.dash-tbl tbody tr:hover{background:rgba(244,239,228,.65)}
+.dash-tbl tbody tr.is-run{background:#f9e9e3}
+.dash-tbl tbody tr.is-todo{color:var(--usu)}
+.dash-tbl .col-date{white-space:nowrap}
+.dash-tbl .col-time{white-space:nowrap}
+.dash-tbl .col-dur{white-space:nowrap;text-align:right}
+.dash-tbl .col-prj{white-space:nowrap}
+.dash-tbl .col-name{min-width:180px;overflow-wrap:anywhere}
+.dash-tbl .col-note{min-width:160px;max-width:340px;overflow-wrap:anywhere;font-size:12px;color:var(--usu)}
+.dash-daylink{color:var(--ai);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.dash-daylink:hover{color:var(--shu)}
+.dash-st{display:inline-block;padding:0 5px;border-radius:3px;font-size:10px;font-weight:700;margin-left:4px;vertical-align:middle}
+.dash-st.run{background:var(--shu);color:#fff}
+.dash-st.todo{background:#e2dac9;color:var(--usu)}
+.dash-secbadge{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid var(--line);background:var(--washi);color:var(--sumi);font-size:10.5px;margin-right:5px}
+.dash-est{display:block;font-size:10.5px;color:var(--usu)}
+.dash-act{font-weight:700;color:var(--sumi)}
+.dash-act.over{color:var(--shu)}
+
 /* Narrow (<900px) pane switching */
 body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
 
@@ -277,6 +358,9 @@ body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
   .ovl{align-items:center;padding:24px}
   .sheet{max-width:540px;max-height:88vh;border-radius:8px;box-shadow:0 12px 36px rgba(43,42,40,.28);padding:20px 22px 24px}
   #toast{bottom:24px}
+  .dash-wrap{padding:18px 24px 48px}
+  .dash-kpis{grid-template-columns:repeat(4,1fr)}
+  .dash-charts{grid-template-columns:minmax(300px,1fr) minmax(360px,1.45fr)}
 }
 </style>
 </head>
@@ -290,6 +374,7 @@ body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
       <div id="rbody"></div>
     </section>
   </div>
+  <section id="pane-dash" class="pane"></section>
   <nav id="nv"></nav>
 </div>
 <button class="fab" id="fab" data-act="add" title="追加 (N)">＋</button>
@@ -564,6 +649,8 @@ function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(
 
 /* ---------- 描画 ---------- */
 let tab='today',rtab='inbox',view=today(),range='7';
+let dashMode=false;
+const dash={preset:'7d',from:'',to:'',prj:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
 let sortMode=false,drag=null;
 let ui={sec:'',hideDone:false,rtab:'inbox'};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
@@ -576,8 +663,13 @@ function render(){
   const wide=isWide();
   document.body.classList.toggle('narrow',!wide);
   document.body.classList.toggle('clip',S.settings.wrap===false);
+  document.body.classList.toggle('dash-on',dashMode);
   renderHead();
   renderNav();
+  if(dashMode){
+    renderDash();
+    return;
+  }
   if(wide){
     $('pane-left').classList.remove('hide');
     $('pane-right').classList.remove('hide');
@@ -623,6 +715,7 @@ function renderHead(){const c=calc();const td=today();
   const lab=view===td?'今日':view===addDays(td,-1)?'昨日':view===addDays(td,1)?'明日':'';
   $('hd').innerHTML=`<div class="hrow">
     <div class="title">TC<i>CM</i></div>
+    <button class="dashbtn ${dashMode?'on':''}" id="dashToggleBtn" data-act="toggledash" title="実行ログ一覧・集計ダッシュボードを切替">${dashMode?'← 通常画面':'📊 ダッシュボード'}</button>
     ${syncBadgeHtml('mob')}
     <div class="datenav">
       <button data-act="day" data-n="-1" title="前日">◀</button>
@@ -2132,6 +2225,307 @@ function renderSetting(){const st=S.settings;
   <p class="hint">TCCM ${VER}　／　ショートカット：<kbd class="mono">N</kbd> タスク追加・<kbd class="mono">Esc</kbd> 閉じる</p></div>`;
   $('rbody').innerHTML=h;}
 
+/* ---------- 実行ログ一覧・集計ダッシュボード ---------- */
+const durJa=m=>{m=Math.max(0,Math.round(m||0));if(m<60)return m+'分';const h=Math.floor(m/60),r=m%60;return r?h+'時間'+r+'分':h+'時間';};
+const durCompact=m=>{m=Math.max(0,Math.round(m||0));if(!m)return '';if(m<60)return m+'m';const h=Math.floor(m/60),r=m%60;return r?h+'h'+pad(r):h+'h';};
+
+function applyDashPreset(preset){
+  const td=today();
+  dash.preset=preset;
+  dash.inited=true;
+  if(preset==='today'){
+    dash.from=td;dash.to=td;
+  }else if(preset==='week'){
+    const off=(dow(td)+6)%7;
+    dash.from=addDays(td,-off);
+    dash.to=addDays(dash.from,6);
+  }else if(preset==='month'){
+    const y=+td.slice(0,4),m=+td.slice(5,7);
+    const last=new Date(y,m,0).getDate();
+    dash.from=td.slice(0,8)+'01';
+    dash.to=td.slice(0,8)+pad(last);
+  }else if(preset==='7d'){
+    dash.from=addDays(td,-6);dash.to=td;
+  }else if(preset==='30d'){
+    dash.from=addDays(td,-29);dash.to=td;
+  }else if(preset==='all'){
+    dash.from='';dash.to='';
+  }
+}
+function ensureDashInit(){
+  if(!dash.inited)applyDashPreset('7d');
+}
+function collectDashRows(){
+  ensureDashInit();
+  const now=Date.now();
+  const terms=String(dash.q||'').trim().toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+  const rows=[];
+  const dates=Object.keys(S.days).sort();
+  for(const d of dates){
+    if(dash.from&&d<dash.from)continue;
+    if(dash.to&&d>dash.to)continue;
+    const day=S.days[d];
+    if(!day||!Array.isArray(day.tasks))continue;
+    for(const t of day.tasks){
+      const hasLog=!!(t.start||t.end);
+      if(!dash.includeTodo&&!hasLog)continue;
+      const status=t.start?(t.end?'done':'run'):(t.end?'done':'todo');
+      const actMin=t.start&&t.end?act(t):(t.start&&!t.end?Math.max(0,Math.round((now-t.start)/60000)):0);
+      const p=t.projectId?proj(t.projectId):null;
+      const prjKey=p?p.id:'__none__';
+      const prjName=p?p.name:'（未設定）';
+      const prjColor=p?p.color:'#7a756b';
+      if(dash.prj&&dash.prj!==prjKey)continue;
+      const mo=t.modeId?mode(t.modeId):null;
+      const sc=S.settings.sections.find(x=>x.id===t.section)||null;
+      if(terms.length){
+        const hay=[d,t.name,prjName,mo?mo.name:'',sc?sc.name:'',t.note||'',t.extApp||''].join(' ').toLowerCase();
+        if(!terms.every(kw=>hay.includes(kw)))continue;
+      }
+      rows.push({
+        date:d,
+        wd:WD[dow(d)],
+        task:t,
+        status,
+        hasLog,
+        start:t.start||0,
+        end:t.end||0,
+        actMin,
+        estMin:t.est||0,
+        prjKey,
+        prjName,
+        prjColor,
+        modeName:mo?mo.name:'',
+        modeColor:mo?mo.color:'',
+        secName:sc?sc.name:'',
+        secIdx:secIdx(t.section),
+        note:t.note||''
+      });
+    }
+  }
+  if(dash.sort==='date_asc'){
+    rows.sort((a,b)=>a.date.localeCompare(b.date)||(a.start-b.start)||(a.secIdx-b.secIdx)||((a.task.order||0)-(b.task.order||0)));
+  }else if(dash.sort==='dur_desc'){
+    rows.sort((a,b)=>(b.actMin-a.actMin)||b.date.localeCompare(a.date)||(b.start-a.start));
+  }else{
+    rows.sort((a,b)=>b.date.localeCompare(a.date)||(b.start-a.start)||(b.secIdx-a.secIdx)||((b.task.order||0)-(a.task.order||0)));
+  }
+  return rows;
+}
+function dashTrendDates(rows){
+  const byDay=new Map();
+  for(const r of rows){
+    const cur=byDay.get(r.date)||{mins:0,cnt:0};
+    cur.mins+=r.actMin;
+    if(r.hasLog)cur.cnt++;
+    byDay.set(r.date,cur);
+  }
+  let dates=[];
+  if(dash.from&&dash.to&&dash.from<=dash.to){
+    const d0=new Date(dash.from+'T12:00:00'),d1=new Date(dash.to+'T12:00:00');
+    const span=Math.round((d1-d0)/864e5)+1;
+    if(span>=1&&span<=62){
+      for(let i=0;i<span;i++)dates.push(addDays(dash.from,i));
+    }else{
+      dates=[...byDay.keys()].sort();
+    }
+  }else{
+    dates=[...byDay.keys()].sort();
+  }
+  return dates.map(d=>({date:d,mins:(byDay.get(d)||{}).mins||0,cnt:(byDay.get(d)||{}).cnt||0}));
+}
+function dashPeriodLabel(){
+  if(dash.from&&dash.to)return dash.from.replace(/-/g,'/')+' 〜 '+dash.to.replace(/-/g,'/');
+  if(dash.from)return dash.from.replace(/-/g,'/')+' 〜';
+  if(dash.to)return '〜 '+dash.to.replace(/-/g,'/');
+  return '全期間';
+}
+function buildDashResultsHtml(){
+  const rows=collectDashRows();
+  const loggedRows=rows.filter(r=>r.hasLog);
+  const totalMin=loggedRows.reduce((m,r)=>m+r.actMin,0);
+  const recDaysSet=new Set(loggedRows.map(r=>r.date));
+  const recDays=recDaysSet.size;
+  const avgMin=recDays?Math.round(totalMin/recDays):0;
+  const td=today();
+
+  // Project breakdown
+  const prjMap=new Map();
+  for(const r of rows){
+    const cur=prjMap.get(r.prjKey)||{key:r.prjKey,name:r.prjName,color:r.prjColor,mins:0,cnt:0};
+    cur.mins+=r.actMin;
+    cur.cnt++;
+    prjMap.set(r.prjKey,cur);
+  }
+  const prjList=[...prjMap.values()].sort((a,b)=>(b.mins-a.mins)||(b.cnt-a.cnt)||a.name.localeCompare(b.name,'ja'));
+  const prjTotal=prjList.reduce((m,x)=>m+x.mins,0);
+
+  // Daily trend
+  const trend=dashTrendDates(rows);
+  const maxDayMin=Math.max(1,...trend.map(x=>x.mins));
+
+  const kpiHtml=`<div class="dash-kpis" id="dashKpis">
+    <div class="dash-kpi"><div class="kl">合計実績時間</div><div class="kv num" data-kpi="total">${durJa(totalMin)}</div><div class="ks num">${totalMin}分</div></div>
+    <div class="dash-kpi"><div class="kl">実行ログ件数</div><div class="kv num" data-kpi="count">${loggedRows.length}件</div><div class="ks">${dash.includeTodo?`表示全 ${rows.length}件（未実行 ${rows.length-loggedRows.length}件含む）`:'実行記録ありのタスク'}</div></div>
+    <div class="dash-kpi"><div class="kl">記録日数</div><div class="kv num" data-kpi="days">${recDays}日</div><div class="ks">${esc(dashPeriodLabel())}</div></div>
+    <div class="dash-kpi"><div class="kl">1日平均実績時間</div><div class="kv num" data-kpi="avg">${durJa(avgMin)}</div><div class="ks">${recDays?`記録日 ${recDays}日ベース`:'記録なし'}</div></div>
+  </div>`;
+
+  const prjHtml=prjList.length
+    ?prjList.map(p=>{
+        const pct=prjTotal?Math.round(p.mins/prjTotal*100):0;
+        const barW=prjTotal?(p.mins/prjTotal*100):0;
+        const on=dash.prj===p.key;
+        return `<button class="dash-pbar ${on?'on':''}" data-act="dashprjtoggle" data-p="${esc(p.key)}" title="クリックで「${esc(p.name)}」の絞り込みを切替">
+          <div class="bl"><i class="dot" style="background:${esc(p.color)}"></i><span class="pn">${esc(p.name)}</span><span class="pv num">${durJa(p.mins)}・${p.cnt}件（${pct}%）</span></div>
+          <div class="bt"><i style="width:${barW}%;--c:${esc(p.color)}"></i></div>
+        </button>`;
+      }).join('')
+    :'<p class="hint">該当する記録がありません。</p>';
+
+  const trendHtml=trend.length
+    ?`<div class="dash-trend">${trend.map(x=>{
+        const pct=x.mins?Math.max(6,Math.round(x.mins/maxDayMin*100)):0;
+        const isT=x.date===td;
+        const label=x.date.slice(5).replace('-','/');
+        const tip=`${x.date}（${WD[dow(x.date)]}）: ${durJa(x.mins)} / ${x.cnt}件（クリックでその日を開く）`;
+        return `<button class="dash-tcol ${x.mins?'':'zero'} ${isT?'today':''}" data-act="dashopenday" data-d="${x.date}" title="${esc(tip)}">
+          <span class="tval num">${durCompact(x.mins)}</span>
+          <span class="tbar" style="height:${pct}%"></span>
+          <span class="tlab num">${label}</span>
+        </button>`;
+      }).join('')}</div>`
+    :'<p class="hint">表示できる日別データがありません。</p>';
+
+  const rowsHtml=rows.length
+    ?rows.map(r=>{
+        const timeStr=r.status==='done'
+          ?(r.start&&r.end?`${hm(r.start)}–${hm(r.end)}`:(r.end?`–${hm(r.end)}`:'完了'))
+          :r.status==='run'
+            ?`${hm(r.start)}–<span class="dash-st run">実行中</span>`
+            :'<span class="dash-st todo">未実行</span>';
+        const over=r.hasLog&&r.estMin&&r.actMin>r.estMin;
+        const durCell=r.hasLog
+          ?`<span class="dash-act num ${over?'over':''}">${durJa(r.actMin)}</span>${r.estMin?`<span class="dash-est num">見積 ${r.estMin}分</span>`:''}`
+          :`<span class="dash-est num">見積 ${r.estMin}分</span>`;
+        const prjCell=r.prjKey!=='__none__'
+          ?`<span class="pj" style="--c:${esc(r.prjColor)}">${esc(r.prjName)}</span>${r.modeName?` <span class="md" style="--c:${esc(r.modeColor)}">${esc(r.modeName)}</span>`:''}`
+          :`<span style="color:var(--usu)">（未設定）</span>${r.modeName?` <span class="md" style="--c:${esc(r.modeColor)}">${esc(r.modeName)}</span>`:''}`;
+        const noteText=r.note?esc(r.note).replace(/\n/g,'<br>'):'';
+        const secAndNote=`${r.secName?`<span class="dash-secbadge">${esc(r.secName)}</span>`:''}${noteText}`;
+        return `<tr class="${r.status==='run'?'is-run':r.status==='todo'?'is-todo':''}">
+          <td class="col-date num"><button class="dash-daylink" data-act="dashopenday" data-d="${r.date}" title="${r.date} の通常画面を開く">${r.date.replace(/-/g,'/')}（${r.wd}）</button></td>
+          <td class="col-time num">${timeStr}</td>
+          <td class="col-dur">${durCell}</td>
+          <td class="col-prj">${prjCell}</td>
+          <td class="col-name">${r.task.routineId?'↻ ':''}${esc(r.task.name)}${r.task.extApp?` <span class="extb">${esc(r.task.extApp)}</span>`:''}</td>
+          <td class="col-note">${secAndNote||'—'}</td>
+        </tr>`;
+      }).join('')
+    :`<tr><td colspan="6"><div class="empty" style="padding:28px 12px">条件に一致する実行ログがありません。<br>期間や絞り込み条件を変更してみてください。</div></td></tr>`;
+
+  return `${kpiHtml}
+    <div class="dash-charts">
+      <div class="dash-box">
+        <h2>プロジェクト別集計<small>クリックで絞り込み切替</small></h2>
+        ${prjHtml}
+      </div>
+      <div class="dash-box">
+        <h2>日別実績推移<small>棒クリックでその日を開く</small></h2>
+        ${trendHtml}
+      </div>
+    </div>
+    <div class="dash-box">
+      <div class="dash-tbl-head">
+        <h2>実行ログ明細 <span class="num" style="font-size:12px;color:var(--usu);font-weight:500">${rows.length}件</span></h2>
+        <div class="btns" style="margin:0">
+          <button class="btn sm" data-act="dashtsv" ${rows.length?'':'disabled'}>TSV コピー</button>
+          <button class="btn sm pri" data-act="dashcsv" ${rows.length?'':'disabled'}>CSV ダウンロード</button>
+        </div>
+      </div>
+      <div class="dash-tbl-wrap">
+        <table class="dash-tbl">
+          <thead>
+            <tr>
+              <th>日付</th>
+              <th>時間帯</th>
+              <th style="text-align:right">実績時間</th>
+              <th>プロジェクト</th>
+              <th>タスク名</th>
+              <th>セクション・メモ</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+function renderDashResults(){
+  const el=$('dashResults');
+  if(el)el.innerHTML=buildDashResultsHtml();
+}
+function renderDash(){
+  ensureDashInit();
+  const presets=[['today','今日'],['week','今週'],['month','今月'],['7d','直近7日'],['30d','直近30日'],['all','全期間']];
+  const prjOptions=`<option value="">すべてのプロジェクト</option>`
+    +S.projects.map(p=>`<option value="${esc(p.id)}" ${dash.prj===p.id?'selected':''}>${esc(p.name)}</option>`).join('')
+    +`<option value="__none__" ${dash.prj==='__none__'?'selected':''}>（未設定）</option>`;
+  const sortOptions=[['date_desc','日時（新しい順）'],['date_asc','日時（古い順）'],['dur_desc','実績時間（長い順）']]
+    .map(o=>`<option value="${o[0]}" ${dash.sort===o[0]?'selected':''}>${o[1]}</option>`).join('');
+  $('pane-dash').innerHTML=`<div class="dash-wrap">
+    <div class="dash-head">
+      <h1>📊 実行ログ ダッシュボード <span class="dash-sub">日別タスク実績の一覧・検索・集計</span></h1>
+      <button class="btn sm" data-act="toggledash">← 通常画面に戻る</button>
+    </div>
+    <div class="dash-panel">
+      <div class="dash-fbar">
+        <div class="dash-frow">
+          <div class="dash-presets">${presets.map(p=>`<button data-act="dashpreset" data-p="${p[0]}" class="${dash.preset===p[0]?'on':''}">${p[1]}</button>`).join('')}</div>
+          <div class="dash-dates">
+            <input type="date" id="dashFrom" class="num" value="${esc(dash.from)}" aria-label="開始日">
+            <span>〜</span>
+            <input type="date" id="dashTo" class="num" value="${esc(dash.to)}" aria-label="終了日">
+          </div>
+        </div>
+        <div class="dash-ctrl">
+          <select id="dashPrj" aria-label="プロジェクト絞り込み">${prjOptions}</select>
+          <select id="dashSort" aria-label="並び順">${sortOptions}</select>
+          <input type="search" id="dashQuery" value="${esc(dash.q)}" placeholder="タスク名・プロジェクト・メモで検索…" aria-label="キーワード検索">
+          <label class="chk"><input type="checkbox" id="dashIncTodo" ${dash.includeTodo?'checked':''}>未実行タスクも含める</label>
+          <button class="btn sm" data-act="dashreset">条件リセット</button>
+        </div>
+      </div>
+    </div>
+    <div id="dashResults">${buildDashResultsHtml()}</div>
+  </div>`;
+}
+function dashExportMatrix(rows){
+  const head=['日付','曜日','開始','終了','実績(分)','見積(分)','ステータス','プロジェクト','モード','タスク名','セクション','メモ'];
+  const body=rows.map(r=>[
+    r.date,
+    r.wd,
+    r.start?hm(r.start):'',
+    r.end?hm(r.end):'',
+    r.hasLog?r.actMin:'',
+    r.estMin,
+    r.status==='done'?'完了':r.status==='run'?'実行中':'未実行',
+    r.prjKey==='__none__'?'':r.prjName,
+    r.modeName,
+    r.task.name,
+    r.secName,
+    r.note
+  ]);
+  return [head,...body];
+}
+function buildDashCsv(rows){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  return '\uFEFF'+dashExportMatrix(rows).map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
+}
+function buildDashTsv(rows){
+  const clean=v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ');
+  return dashExportMatrix(rows).map(r=>r.map(clean).join('\t')).join('\n');
+}
+
 /* ---------- シート ---------- */
 function openSheet(h){$('sheet').innerHTML=h;$('ovl').classList.add('on');}
 function closeSheet(){$('ovl').classList.remove('on');$('sheet').innerHTML='';pendingSyncHandle=null;pendingSyncData=null;}
@@ -2221,7 +2615,14 @@ function copy(text,okMsg){
 const A={
  tab(d){tab=d.t;if(d.t!=='today'){rtab=d.t;ui.rtab=d.t;saveUi();}render();if(d.t==='today')$('pane-left').scrollTop=0;else $('rbody').scrollTop=0;},
  rtab(d){rtab=d.t;tab=d.t;ui.rtab=d.t;saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;},
- gosync(){if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;}else{tab='setting';rtab='setting';render();$('rbody').scrollTop=0;}},
+ gosync(){dashMode=false;if(isWide()){rtab='setting';ui.rtab='setting';saveUi();render();$('rbody').scrollTop=0;}else{tab='setting';rtab='setting';render();$('rbody').scrollTop=0;}},
+ toggledash(){dashMode=!dashMode;if(dashMode)ensureDashInit();render();if(dashMode)$('pane-dash').scrollTop=0;},
+ dashpreset(d){applyDashPreset(d.p);renderDash();},
+ dashprjtoggle(d){dash.prj=(dash.prj===d.p?'':d.p);const sel=$('dashPrj');if(sel)sel.value=dash.prj;renderDashResults();},
+ dashopenday(d){if(!d.d)return;view=d.d;dashMode=false;if(!isWide())tab='today';render();$('pane-left').scrollTop=0;toast(d.d.replace(/-/g,'/')+' を開きました');},
+ dashreset(){applyDashPreset('7d');dash.prj='';dash.includeTodo=false;dash.q='';dash.sort='date_desc';renderDash();},
+ dashcsv(){const rows=collectDashRows();if(!rows.length){toast('出力できるログがありません');return;}const name=`TCCM_log_${dash.from||'all'}_${dash.to||'all'}.csv`;saveFile(name,'text/csv;charset=utf-8',buildDashCsv(rows));toast(`CSV をダウンロードしました（${rows.length}件）`);},
+ dashtsv(){const rows=collectDashRows();if(!rows.length){toast('コピーできるログがありません');return;}copy(buildDashTsv(rows),`TSV をコピーしました（${rows.length}件）`);},
  day(d){view=+d.n?addDays(view,+d.n):today();render();},
  add(){tab==='routine'?routineSheet(''):tab==='inbox'?inboxSheet('',false):tab==='repeat'?inboxSheet('',true):addSheet();},
  addtask(){addSheet();},
@@ -2448,6 +2849,11 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='dpick'&&e.target.value){view=e.target.value;render();return;}
+  if(e.target.id==='dashFrom'){dash.from=e.target.value;dash.preset='custom';renderDash();return;}
+  if(e.target.id==='dashTo'){dash.to=e.target.value;dash.preset='custom';renderDash();return;}
+  if(e.target.id==='dashPrj'){dash.prj=e.target.value;renderDashResults();return;}
+  if(e.target.id==='dashSort'){dash.sort=e.target.value;renderDashResults();return;}
+  if(e.target.id==='dashIncTodo'){dash.includeTodo=e.target.checked;renderDashResults();return;}
   if(e.target.name==='extdup'){extDupMode=e.target.value;renderRight();return;}
   if(e.target.id==='f_rec'){$('recbox').hidden=!e.target.checked;const n=$('f_now');if(n&&e.target.checked)n.checked=false;return;}
   if(e.target.id==='f_now'&&e.target.checked&&$('f_rec')){$('f_rec').checked=false;$('recbox').hidden=true;}
@@ -2472,6 +2878,7 @@ document.addEventListener('change',e=>{
   if(e.target.id==='dayStart'){S.settings.dayStart=+e.target.value;save();view=today();render();toast('保存しました');}
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='dashQuery'){dash.q=e.target.value;renderDashResults();return;}
   if(e.target.id==='f_bulk'){bulkPreview();return;}
   if(e.target.id==='gcalUrl'||e.target.id==='gcalToken'){
     const du=buildGCalDirectUrl($('gcalUrl')?$('gcalUrl').value:'',$('gcalToken')?$('gcalToken').value:'');
@@ -2538,7 +2945,7 @@ let lastDay=today(),lastMin=-1;
 setInterval(()=>{if(drag)return;const td=today();if(td!==lastDay){if(view===lastDay)view=td;lastDay=td;render();return;}
   document.querySelectorAll('.estb').forEach(b=>{const e=+b.dataset.e;b.hidden=!(e&&Date.now()-+b.dataset.s>=e*60000);});
   document.querySelectorAll('.el[data-s]').forEach(el=>{const ms=Date.now()-+el.dataset.s,e=+el.dataset.e;el.textContent=hms(ms);el.classList.toggle('over',!!e&&ms>e*60000);});
-  const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;}else renderHead();}
+  const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&!dashMode&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;}else renderHead();}
 },1000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(syncTimer){clearTimeout(syncTimer);syncTimer=null;writeSyncFile(false);}}
