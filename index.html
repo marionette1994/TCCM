@@ -328,6 +328,92 @@ body.dash-on #pane-dash{display:block}
 .dash-act{font-weight:700;color:var(--sumi)}
 .dash-act.over{color:var(--shu)}
 
+/* Section estimate tab (normal view) */
+.sec-meta-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:12px;color:var(--usu)}
+.sec-list{display:flex;flex-direction:column;gap:9px;padding:10px 14px 16px}
+.sec-card{
+  display:block;width:100%;text-align:left;
+  background:var(--paper);border:1px solid var(--line);border-radius:6px;
+  padding:11px 13px;transition:border-color .14s,background .14s,box-shadow .14s;
+}
+.sec-card:hover{border-color:var(--sumi);background:#fdfbf6;box-shadow:0 1px 4px rgba(43,42,40,.08)}
+.sec-card.now{border-left:4px solid var(--shu)}
+.sec-card.over{border-color:rgba(200,64,47,.45);background:#fdf7f5}
+.sec-card-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sec-card-title{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;min-width:0}
+.sec-card-name{font-size:14.5px;font-weight:700;letter-spacing:.1em;color:var(--sumi)}
+.sec-card.now .sec-card-name{color:var(--shu)}
+.sec-now-tag{display:inline-block;padding:1px 6px;border-radius:3px;background:var(--shu);color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em}
+.sec-card-range{font-size:11.5px;color:var(--usu)}
+.sec-badge{margin-left:auto;padding:2px 8px;border-radius:12px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.sec-badge.free{background:rgba(93,122,74,.14);color:var(--matsu);border:1px solid rgba(93,122,74,.35)}
+.sec-badge.just{background:rgba(58,90,120,.12);color:var(--ai);border:1px solid rgba(58,90,120,.3)}
+.sec-badge.over{background:var(--shu);color:#fff;border:1px solid var(--shu)}
+.sec-card-main{display:flex;align-items:baseline;gap:8px;margin-top:8px;flex-wrap:wrap}
+.sec-est-label{font-size:11px;color:var(--usu);letter-spacing:.06em}
+.sec-est-big{font-size:21px;font-weight:700;color:var(--sumi);line-height:1.1}
+.sec-est-big.over{color:var(--shu)}
+.sec-est-cnt{font-size:12px;color:var(--usu)}
+.sec-pct{margin-left:auto;font-size:12px;color:var(--usu);white-space:nowrap}
+.sec-pct.over{color:var(--shu);font-weight:700}
+.sec-prog{height:8px;background:#e6dfcf;border-radius:4px;overflow:hidden;margin:7px 0 7px}
+.sec-prog i{display:block;height:100%;border-radius:4px;background:var(--ai);transition:width .18s}
+.sec-prog i.free{background:var(--matsu)}
+.sec-prog i.warn{background:#c98a2c}
+.sec-prog i.over{background:var(--shu)}
+.sec-card-foot{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--usu);line-height:1.45}
+.sec-card-foot b{color:var(--sumi);font-weight:700}
+.sec-card-foot .sec-jump-hint{margin-left:auto;font-size:10.5px;color:var(--ai);opacity:.85}
+@keyframes secFlash{0%{background:rgba(200,64,47,.22)}100%{background:transparent}}
+.sec.flash{animation:secFlash 1.2s ease-out}
+
+/* Dashboard section aggregation card */
+.dash-sec-box{margin-bottom:12px}
+.dash-sec-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--usu);margin-bottom:8px}
+.dash-sec-legend .lg{display:inline-flex;align-items:center;gap:5px}
+.dash-sec-legend .sw-est{display:inline-block;width:12px;height:7px;border-radius:2px;background:#6d8fae}
+.dash-sec-legend .sw-act{display:inline-block;width:12px;height:7px;border-radius:2px;background:var(--sumi)}
+.dash-sec-legend .sw-over{display:inline-block;width:12px;height:7px;border-radius:2px;background:var(--shu)}
+.dash-sec-head{display:none;grid-template-columns:minmax(150px,1.15fr) minmax(150px,1.4fr) minmax(100px,.85fr) minmax(100px,.85fr) minmax(92px,.75fr);gap:8px 12px;padding:0 10px 6px;border-bottom:1.5px solid var(--sumi);font-size:11px;color:var(--usu);letter-spacing:.05em}
+.dash-sec-head .r{text-align:right}
+.dash-srow{
+  display:grid;grid-template-columns:1fr;gap:6px;
+  width:100%;text-align:left;padding:10px 10px;
+  border-bottom:1px solid #e6dfcf;border-radius:4px;
+  transition:background .12s;
+}
+.dash-srow:last-child{border-bottom:0}
+.dash-srow:hover{background:rgba(43,42,40,.045)}
+.dash-srow.on{background:rgba(200,64,47,.1);outline:1.5px solid var(--shu)}
+.dash-sname{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.dash-sname b{font-size:13.5px;color:var(--sumi);letter-spacing:.08em}
+.dash-sname span{font-size:11px;color:var(--usu)}
+.dash-sbars{display:flex;flex-direction:column;gap:4px}
+.dash-sbar-line{display:flex;align-items:center;gap:6px}
+.dash-sbar-tag{flex:none;width:28px;font-size:10px;color:var(--usu)}
+.dash-sbar-track{flex:1;height:7px;background:#e6dfcf;border-radius:3px;overflow:hidden}
+.dash-sbar-track i{display:block;height:100%;border-radius:3px}
+.dash-sbar-track i.est{background:#6d8fae}
+.dash-sbar-track i.act{background:var(--sumi)}
+.dash-sbar-track i.act.over{background:var(--shu)}
+.dash-svals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
+.dash-sval{display:flex;flex-direction:column}
+.dash-sval .vl{font-size:10px;color:var(--usu)}
+.dash-sval .vv{font-size:13.5px;font-weight:700;color:var(--sumi)}
+.dash-sval .vs{font-size:10.5px;color:var(--usu)}
+.dash-sval.diff .vv.pos{color:var(--shu)}
+.dash-sval.diff .vv.neg{color:var(--matsu)}
+.dash-sval.diff .vv.zero{color:var(--usu)}
+.dash-filter-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:12px;background:rgba(200,64,47,.12);border:1px solid var(--shu);color:var(--shu);font-size:11.5px;font-weight:700;margin-left:6px}
+.dash-filter-pill:hover{background:var(--shu);color:#fff}
+@media (min-width:760px){
+  .dash-sec-head{display:grid}
+  .dash-srow{grid-template-columns:minmax(150px,1.15fr) minmax(150px,1.4fr) minmax(100px,.85fr) minmax(100px,.85fr) minmax(92px,.75fr);gap:8px 12px;align-items:center}
+  .dash-svals{display:contents}
+  .dash-sval{text-align:right;align-items:flex-end}
+  .dash-sval .vl{display:none}
+}
+
 /* Narrow (<900px) pane switching */
 body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
 
@@ -605,6 +691,15 @@ const act=t=>t.start&&t.end?Math.max(0,Math.round((t.end-t.start)/60000)):0;
 
 /* ---------- セクション ---------- */
 function secs(){const b=S.settings.dayStart*60;return S.settings.sections.slice().sort((x,y)=>((mins(x.start)-b+1440)%1440)-((mins(y.start)-b+1440)%1440));}
+function secSlots(){
+  const ss=secs();
+  return ss.map((s,i)=>{
+    const next=ss[(i+1)%ss.length];
+    const stM=mins(s.start),enM=mins(next.start);
+    const capMin=ss.length===1?1440:((enM-stM+1440)%1440);
+    return{id:s.id,name:s.name,start:s.start,end:next.start,capMin,idx:i};
+  });
+}
 function secAt(ts){const d=new Date(ts),m=d.getHours()*60+d.getMinutes();const a=S.settings.sections.slice().sort((x,y)=>mins(x.start)-mins(y.start));let r=a[a.length-1];for(const s of a)if(mins(s.start)<=m)r=s;return r;}
 const secIdx=id=>{const i=secs().findIndex(s=>s.id===id);return i<0?0:i;};
 const proj=id=>S.projects.find(p=>p.id===id);
@@ -650,11 +745,12 @@ function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(
 /* ---------- 描画 ---------- */
 let tab='today',rtab='inbox',view=today(),range='7';
 let dashMode=false;
-const dash={preset:'7d',from:'',to:'',prj:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
+const dash={preset:'7d',from:'',to:'',prj:'',sec:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
 let sortMode=false,drag=null;
-let ui={sec:'',hideDone:false,rtab:'inbox'};
+let ui={sec:'',hideDone:false,rtab:'inbox',secMode:'day'};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
-if(['inbox','repeat','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
+if(['inbox','repeat','section','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
+if(ui.secMode!=='day'&&ui.secMode!=='routine')ui.secMode='day';
 const saveUi=()=>{try{localStorage.setItem(KEY+'.ui',JSON.stringify(ui));}catch(e){}};
 const activeRight=()=>isWide()?rtab:(tab==='today'?'':tab);
 
@@ -686,17 +782,17 @@ function render(){
   }
 }
 function renderNav(){
-  const T=[['today','今日'],['inbox','やること'],['repeat','くり返し'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  const T=[['today','今日'],['inbox','やること'],['repeat','くり返し'],['section','セクション'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
   $('nv').innerHTML=T.map(t=>`<button data-act="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
 }
 function renderRTabs(){
-  const T=[['inbox','やること'],['repeat','くり返し'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  const T=[['inbox','やること'],['repeat','くり返し'],['section','セクション'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
   $('rtabs').innerHTML=T.map(t=>`<button data-act="rtab" data-t="${t[0]}" class="${rtab===t[0]?'on':''}">${t[1]}</button>`).join('');
 }
 function renderRight(){
   const r=activeRight();
   if(!r)return;
-  ({inbox:renderInbox,repeat:renderRepeat,ext:renderExt,routine:renderRoutine,review:renderReview,setting:renderSetting})[r]();
+  ({inbox:renderInbox,repeat:renderRepeat,section:renderSection,ext:renderExt,routine:renderRoutine,review:renderReview,setting:renderSetting})[r]();
 }
 function calc(){const day=ensureDay(view);const now=Date.now();const rs=runs();const isT=view===today();
   let rest=0,done=0;for(const t of day.tasks){if(!t.start)rest+=t.est||0;else if(t.end)done+=act(t);}
@@ -766,7 +862,7 @@ function renderToday(){const c=calc();const list=sorted(c.day);const td=today();
     const ts=ui.hideDone?all.filter(t=>!(t.start&&t.end)):all;
     const e=all.filter(t=>!t.start).reduce((m,t)=>m+(t.est||0),0),a=all.reduce((m,t)=>m+act(t),0);
     const fold=!sortMode&&(ui.fold||[]).includes(s.id),nTodo=all.filter(t=>!t.start).length;
-    if(vis&&(ts.length||s.id===nowSec||ui.sec===s.id))h+=`<div class="sec ${s.id===nowSec?'now':''} ${sortMode?'':'tap'}" ${sortMode?'':`data-act="fold" data-s="${s.id}"`}>${sortMode?'':`<i class="chev">${fold?'▸':'▾'}</i>`}<b>${esc(s.name)}</b><span class="num">${s.start}〜</span><span class="r num">${fold&&nTodo?nTodo+'件・':''}${e?'残 '+dur(e):''}${a?'　済 '+dur(a):''}</span></div>`;
+    if(vis&&(ts.length||s.id===nowSec||ui.sec===s.id))h+=`<div class="sec ${s.id===nowSec?'now':''} ${sortMode?'':'tap'}" data-sec-anchor="${s.id}" ${sortMode?'':`data-act="fold" data-s="${s.id}"`}>${sortMode?'':`<i class="chev">${fold?'▸':'▾'}</i>`}<b>${esc(s.name)}</b><span class="num">${s.start}〜</span><span class="r num">${fold&&nTodo?nTodo+'件・':''}${e?'残 '+dur(e):''}${a?'　済 '+dur(a):''}</span></div>`;
     for(const t of all){let p0=null;if(!t.start&&c.isT){p0=cur;cur+=(t.est||0)*60000;}if(vis&&ts.includes(t)){if(fold)shown++;else{h+=taskRow(t,p0,c.isT);shown++;}}}}
   if(list.length&&!shown)h+=`<div class="empty">${ui.hideDone?'未完了のタスクはありません。':'このセクションにタスクはありません。'}</div>`;
   $('pane-left').innerHTML=h;}
@@ -788,6 +884,107 @@ function renderRepeat(){const list=inboxSorted(true);
      <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}</div></div>
      <div class="tt num"><b>${t.est||0}</b>分</div><button class="qadd" data-act="itodayrow" data-id="${t.id}" title="実行中タスクを止めずに今日のリストへ追加">＋今日</button></div>`;}
   $('rbody').innerHTML=h;}
+
+function renderSection(){
+  const m=ui.secMode==='routine'?'routine':'day';
+  const slots=secSlots();
+  const isT=view===today();
+  const nowSec=isT?secAt(Date.now()).id:null;
+  const now=Date.now();
+  const day=m==='day'?ensureDay(view):null;
+  const wdLabel=WD[dow(view)];
+  const dateLabel=view.slice(5).replace('-','/')+'（'+wdLabel+'）';
+
+  let totEst=0,totRest=0,totAct=0,totCnt=0,totDone=0,totTodo=0,totCap=0;
+  const items=slots.map(s=>{
+    totCap+=s.capMin;
+    if(m==='day'){
+      const all=day.tasks.filter(t=>secIdx(t.section)===s.idx);
+      const estMin=all.reduce((sum,t)=>sum+(t.est||0),0);
+      const restMin=all.filter(t=>!t.start).reduce((sum,t)=>sum+(t.est||0),0);
+      const actMin=all.reduce((sum,t)=>sum+(t.start&&t.end?act(t):(t.start&&!t.end?Math.max(0,Math.round((now-t.start)/60000)):0)),0);
+      const doneCnt=all.filter(t=>t.start&&t.end).length;
+      const runCnt=all.filter(t=>t.start&&!t.end).length;
+      const todoCnt=all.filter(t=>!t.start).length;
+      totEst+=estMin;totRest+=restMin;totAct+=actMin;totCnt+=all.length;totDone+=doneCnt;totTodo+=todoCnt;
+      return{slot:s,estMin,restMin,actMin,cnt:all.length,doneCnt,runCnt,todoCnt};
+    }else{
+      const rs=S.routines.filter(r=>applies(r,view)&&secIdx(r.section)===s.idx);
+      const estMin=rs.reduce((sum,r)=>sum+(r.est||0),0);
+      totEst+=estMin;totCnt+=rs.length;
+      return{slot:s,estMin,restMin:estMin,actMin:0,cnt:rs.length,doneCnt:0,runCnt:0,todoCnt:rs.length};
+    }
+  });
+
+  const kpiHtml=m==='day'
+    ?`<div class="kpi" id="secKpi">
+        <div><b class="num">${durJa(totEst)}</b><span>想定時間合計（${totCnt}件）</span></div>
+        <div><b class="num">${durJa(totRest)}</b><span>残り想定（未着手 ${totTodo}件）</span></div>
+        <div><b class="num">${durJa(totAct)}</b><span>実績時間（完了 ${totDone}/${totCnt}件）</span></div>
+      </div>`
+    :`<div class="kpi" id="secKpi">
+        <div><b class="num">${durJa(totEst)}</b><span>ルーチン想定（${totCnt}件）</span></div>
+        <div><b class="num">${totCap?Math.round(totEst/totCap*100)+'%':'–'}</b><span>1日枠 ${durJa(totCap)} 比</span></div>
+        <div><b class="num" style="${totEst>totCap?'color:var(--shu)':''}">${totCap>=totEst?durJa(totCap-totEst):'-'+durJa(totEst-totCap)}</b><span>${totCap>=totEst?'ルーチン後の空き枠':'1日枠を超過'}</span></div>
+      </div>`;
+
+  let h=`<div class="pad" style="padding-bottom:0">
+    <div class="seg">
+      <button data-act="secmode" data-m="day" class="${m==='day'?'on':''}">この日の予定</button>
+      <button data-act="secmode" data-m="routine" class="${m==='routine'?'on':''}">ルーチン固定枠</button>
+    </div>
+    <div class="sec-meta-bar">
+      <span>${m==='day'?`${dateLabel} の予定に基づくセクション別想定時間`:`${wdLabel}曜日に該当する有効ルーチンの固定枠`}</span>
+      <span>行クリックで左ペインへ移動</span>
+    </div>
+    ${kpiHtml}
+  </div><div class="sec-list" id="secEstList">`;
+
+  for(const it of items){
+    const s=it.slot;
+    const isNow=s.id===nowSec;
+    const hasCap=s.capMin>0;
+    const diff=hasCap?s.capMin-it.estMin:0;
+    const isOver=hasCap&&diff<0;
+    const pct=hasCap?Math.round(it.estMin/s.capMin*100):0;
+    const barW=hasCap?Math.min(100,it.estMin/s.capMin*100):0;
+    const barCls=isOver?'over':pct>=85?'warn':'free';
+    const badgeHtml=!hasCap?''
+      :diff>0?`<span class="sec-badge free num">空き +${durJa(diff)}</span>`
+      :diff===0?`<span class="sec-badge just num">ぴったり ±0分</span>`
+      :`<span class="sec-badge over num">超過 -${durJa(-diff)}</span>`;
+    const rangeTxt=hasCap?`${s.start}–${s.end}（枠 ${durJa(s.capMin)}）`:`${s.start}〜`;
+    const footHtml=m==='day'
+      ?`<span>実績 <b class="num">${durJa(it.actMin)}</b></span>
+        <span>残り想定 <b class="num">${durJa(it.restMin)}</b></span>
+        <span>完了 <b class="num">${it.doneCnt}/${it.cnt}件</b>${it.runCnt?`（実行中 ${it.runCnt}）`:''}</span>
+        <span class="sec-jump-hint">移動 ↗</span>`
+      :`<span>該当ルーチン <b class="num">${it.cnt}件</b></span>
+        ${hasCap?`<span>${diff>=0?`空き枠 <b class="num">${durJa(diff)}</b>`:`枠超過 <b class="num" style="color:var(--shu)">${durJa(-diff)}</b>`}</span>`:''}
+        <span class="sec-jump-hint">移動 ↗</span>`;
+
+    h+=`<button class="sec-card ${isNow?'now':''} ${isOver?'over':''}" data-act="jumpsec" data-s="${s.id}" data-sec-card="${s.id}" title="「${esc(s.name)}」セクションへスクロール">
+      <div class="sec-card-top">
+        <div class="sec-card-title">
+          <span class="sec-card-name">${esc(s.name)}</span>
+          ${isNow?'<span class="sec-now-tag">現在</span>':''}
+          <span class="sec-card-range num">${rangeTxt}</span>
+        </div>
+        ${badgeHtml}
+      </div>
+      <div class="sec-card-main">
+        <span class="sec-est-label">想定時間</span>
+        <span class="sec-est-big num ${isOver?'over':''}">${durJa(it.estMin)}</span>
+        <span class="sec-est-cnt num">（${it.cnt}件）</span>
+        ${hasCap?`<span class="sec-pct num ${isOver?'over':''}">枠の ${pct}%</span>`:''}
+      </div>
+      ${hasCap?`<div class="sec-prog"><i class="${barCls}" style="width:${barW}%"></i></div>`:''}
+      <div class="sec-card-foot">${footHtml}</div>
+    </button>`;
+  }
+  h+='</div>';
+  $('rbody').innerHTML=h;
+}
 function inboxSheet(id,defKeep){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',note:'',keep:!!defKeep};if(!t)return;
   const title=id?(t.keep?'くり返しタスクの編集':'やることの編集'):(defKeep?'くり返しタスクを追加':'やることを追加');
   openSheet(`<h3>${title}</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
@@ -2255,8 +2452,12 @@ function applyDashPreset(preset){
 function ensureDashInit(){
   if(!dash.inited)applyDashPreset('7d');
 }
-function collectDashRows(){
+function collectDashRows(opts){
   ensureDashInit();
+  const o=opts||{};
+  const incTodo=o.includeTodo!==undefined?!!o.includeTodo:!!dash.includeTodo;
+  const applySec=!o.ignoreSec;
+  const slots=secSlots();
   const now=Date.now();
   const terms=String(dash.q||'').trim().toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
   const rows=[];
@@ -2268,7 +2469,7 @@ function collectDashRows(){
     if(!day||!Array.isArray(day.tasks))continue;
     for(const t of day.tasks){
       const hasLog=!!(t.start||t.end);
-      if(!dash.includeTodo&&!hasLog)continue;
+      if(!incTodo&&!hasLog)continue;
       const status=t.start?(t.end?'done':'run'):(t.end?'done':'todo');
       const actMin=t.start&&t.end?act(t):(t.start&&!t.end?Math.max(0,Math.round((now-t.start)/60000)):0);
       const p=t.projectId?proj(t.projectId):null;
@@ -2277,7 +2478,10 @@ function collectDashRows(){
       const prjColor=p?p.color:'#7a756b';
       if(dash.prj&&dash.prj!==prjKey)continue;
       const mo=t.modeId?mode(t.modeId):null;
-      const sc=S.settings.sections.find(x=>x.id===t.section)||null;
+      const sIdx=secIdx(t.section);
+      const sc=slots[sIdx]||S.settings.sections.find(x=>x.id===t.section)||null;
+      const secId=sc?sc.id:(t.section||'');
+      if(applySec&&dash.sec&&dash.sec!==secId)continue;
       if(terms.length){
         const hay=[d,t.name,prjName,mo?mo.name:'',sc?sc.name:'',t.note||'',t.extApp||''].join(' ').toLowerCase();
         if(!terms.every(kw=>hay.includes(kw)))continue;
@@ -2297,8 +2501,9 @@ function collectDashRows(){
         prjColor,
         modeName:mo?mo.name:'',
         modeColor:mo?mo.color:'',
+        secId,
         secName:sc?sc.name:'',
-        secIdx:secIdx(t.section),
+        secIdx:sIdx,
         note:t.note||''
       });
     }
@@ -2341,13 +2546,39 @@ function dashPeriodLabel(){
   return '全期間';
 }
 function buildDashResultsHtml(){
+  const slots=secSlots();
+  if(dash.sec&&!slots.some(s=>s.id===dash.sec))dash.sec='';
   const rows=collectDashRows();
+  const allPlanRows=collectDashRows({includeTodo:true,ignoreSec:true});
   const loggedRows=rows.filter(r=>r.hasLog);
   const totalMin=loggedRows.reduce((m,r)=>m+r.actMin,0);
   const recDaysSet=new Set(loggedRows.map(r=>r.date));
   const recDays=recDaysSet.size;
   const avgMin=recDays?Math.round(totalMin/recDays):0;
   const td=today();
+
+  // Section breakdown (planned estimates incl. todo vs actuals)
+  const planDaysSet=new Set(allPlanRows.map(r=>r.date));
+  const activePlanDays=planDaysSet.size;
+  let spanDays=activePlanDays;
+  if(dash.from&&dash.to&&dash.from<=dash.to){
+    const d0=new Date(dash.from+'T12:00:00'),d1=new Date(dash.to+'T12:00:00');
+    spanDays=Math.round((d1-d0)/864e5)+1;
+  }
+  const isMultiDay=spanDays>1||activePlanDays>1;
+  const avgDenom=Math.max(1,activePlanDays);
+  const secMap=new Map(slots.map(s=>[s.id,{slot:s,estMin:0,actMin:0,planCnt:0,logCnt:0}]));
+  for(const r of allPlanRows){
+    const cur=secMap.get(r.secId);
+    if(!cur)continue;
+    cur.estMin+=r.estMin;
+    cur.planCnt++;
+    if(r.hasLog){cur.actMin+=r.actMin;cur.logCnt++;}
+  }
+  const secStats=[...secMap.values()].map(x=>Object.assign(x,{diffMin:x.actMin-x.estMin}));
+  const maxSecMin=Math.max(1,...secStats.map(x=>Math.max(x.estMin,x.actMin)));
+  const activeSecObj=dash.sec?slots.find(s=>s.id===dash.sec):null;
+  const diffSigned=m=>m>0?'+'+durJa(m):m<0?'-'+durJa(-m):'±0分';
 
   // Project breakdown
   const prjMap=new Map();
@@ -2369,6 +2600,48 @@ function buildDashResultsHtml(){
     <div class="dash-kpi"><div class="kl">実行ログ件数</div><div class="kv num" data-kpi="count">${loggedRows.length}件</div><div class="ks">${dash.includeTodo?`表示全 ${rows.length}件（未実行 ${rows.length-loggedRows.length}件含む）`:'実行記録ありのタスク'}</div></div>
     <div class="dash-kpi"><div class="kl">記録日数</div><div class="kv num" data-kpi="days">${recDays}日</div><div class="ks">${esc(dashPeriodLabel())}</div></div>
     <div class="dash-kpi"><div class="kl">1日平均実績時間</div><div class="kv num" data-kpi="avg">${durJa(avgMin)}</div><div class="ks">${recDays?`記録日 ${recDays}日ベース`:'記録なし'}</div></div>
+  </div>`;
+
+  const secRowsHtml=secStats.map(it=>{
+    const s=it.slot;
+    const on=dash.sec===s.id;
+    const estW=it.estMin?Math.max(3,it.estMin/maxSecMin*100):0;
+    const actW=it.actMin?Math.max(3,it.actMin/maxSecMin*100):0;
+    const isOver=it.actMin>it.estMin&&it.estMin>0;
+    const diffCls=it.diffMin>0?'pos':it.diffMin<0?'neg':'zero';
+    const avgEstTxt=isMultiDay&&activePlanDays>1?`平均 ${durJa(Math.round(it.estMin/avgDenom))}/日・`:'';
+    const avgActTxt=isMultiDay&&activePlanDays>1?`平均 ${durJa(Math.round(it.actMin/avgDenom))}/日・`:'';
+    const rateTxt=it.estMin?`実績/想定 ${Math.round(it.actMin/it.estMin*100)}%`:(it.actMin?'予定外':'—');
+    return `<button class="dash-srow ${on?'on':''}" data-act="dashsectoggle" data-s="${s.id}" data-dash-sec="${s.id}" title="クリックで「${esc(s.name)}」の絞り込みを切替">
+      <div class="dash-sname"><b>${esc(s.name)}</b><span class="num">${s.start}–${s.end}</span></div>
+      <div class="dash-sbars">
+        <div class="dash-sbar-line"><span class="dash-sbar-tag">想定</span><span class="dash-sbar-track"><i class="est" style="width:${estW}%"></i></span></div>
+        <div class="dash-sbar-line"><span class="dash-sbar-tag">実績</span><span class="dash-sbar-track"><i class="act ${isOver?'over':''}" style="width:${actW}%"></i></span></div>
+      </div>
+      <div class="dash-svals">
+        <div class="dash-sval"><span class="vl">想定時間</span><span class="vv num">${durJa(it.estMin)}</span><span class="vs num">${avgEstTxt}${it.planCnt}件</span></div>
+        <div class="dash-sval"><span class="vl">実績時間</span><span class="vv num">${durJa(it.actMin)}</span><span class="vs num">${avgActTxt}実行 ${it.logCnt}件</span></div>
+        <div class="dash-sval diff"><span class="vl">差分（実績−想定）</span><span class="vv num ${diffCls}">${diffSigned(it.diffMin)}</span><span class="vs num">${rateTxt}</span></div>
+      </div>
+    </button>`;
+  }).join('');
+
+  const secBoxHtml=`<div class="dash-box dash-sec-box" id="dashSectionBox">
+    <h2>セクション別集計（想定時間 vs 実績時間）<small>${isMultiDay&&activePlanDays>1?`予定含む・対象 ${activePlanDays}日ベース（1日平均併記）／`:'予定含む／'}行クリックで絞り込み切替</small></h2>
+    <div class="dash-sec-legend">
+      <span class="lg"><i class="sw-est"></i>想定時間（未実行含む予定合計）</span>
+      <span class="lg"><i class="sw-act"></i>実績時間</span>
+      <span class="lg"><i class="sw-over"></i>想定超過</span>
+      ${activeSecObj?`<button class="dash-filter-pill" data-act="dashsectoggle" data-s="${activeSecObj.id}" title="クリックでセクション絞り込みを解除">絞り込み中：${esc(activeSecObj.name)} ×</button>`:''}
+    </div>
+    <div class="dash-sec-head">
+      <span>セクション</span>
+      <span>想定 vs 実績</span>
+      <span class="r">想定時間</span>
+      <span class="r">実績時間</span>
+      <span class="r">差分（実績−想定）</span>
+    </div>
+    <div>${secRowsHtml}</div>
   </div>`;
 
   const prjHtml=prjList.length
@@ -2425,6 +2698,7 @@ function buildDashResultsHtml(){
     :`<tr><td colspan="6"><div class="empty" style="padding:28px 12px">条件に一致する実行ログがありません。<br>期間や絞り込み条件を変更してみてください。</div></td></tr>`;
 
   return `${kpiHtml}
+    ${secBoxHtml}
     <div class="dash-charts">
       <div class="dash-box">
         <h2>プロジェクト別集計<small>クリックで絞り込み切替</small></h2>
@@ -2437,7 +2711,7 @@ function buildDashResultsHtml(){
     </div>
     <div class="dash-box">
       <div class="dash-tbl-head">
-        <h2>実行ログ明細 <span class="num" style="font-size:12px;color:var(--usu);font-weight:500">${rows.length}件</span></h2>
+        <h2>実行ログ明細 <span class="num" style="font-size:12px;color:var(--usu);font-weight:500">${rows.length}件</span>${activeSecObj?`<button class="dash-filter-pill" data-act="dashsectoggle" data-s="${activeSecObj.id}" title="クリックでセクション絞り込みを解除">セクション：${esc(activeSecObj.name)} ×</button>`:''}</h2>
         <div class="btns" style="margin:0">
           <button class="btn sm" data-act="dashtsv" ${rows.length?'':'disabled'}>TSV コピー</button>
           <button class="btn sm pri" data-act="dashcsv" ${rows.length?'':'disabled'}>CSV ダウンロード</button>
@@ -2615,12 +2889,33 @@ function copy(text,okMsg){
 const A={
  tab(d){tab=d.t;if(d.t!=='today'){rtab=d.t;ui.rtab=d.t;saveUi();}render();if(d.t==='today')$('pane-left').scrollTop=0;else $('rbody').scrollTop=0;},
  rtab(d){rtab=d.t;tab=d.t;ui.rtab=d.t;saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;},
+ secmode(d){ui.secMode=(d.m==='routine'?'routine':'day');saveUi();renderRight();$('rbody').scrollTop=0;},
+ jumpsec(d){
+  if(!d.s)return;
+  if(Array.isArray(ui.fold)&&ui.fold.includes(d.s))ui.fold=ui.fold.filter(x=>x!==d.s);
+  if(ui.sec&&ui.sec!==d.s)ui.sec='';
+  saveUi();
+  if(!isWide()){tab='today';render();}else renderToday();
+  let anchor=$('pane-left').querySelector(`[data-sec-anchor="${CSS.escape(d.s)}"]`);
+  if(!anchor){
+    ui.sec=d.s;saveUi();
+    renderToday();
+    anchor=$('pane-left').querySelector(`[data-sec-anchor="${CSS.escape(d.s)}"]`);
+  }
+  if(anchor){
+    anchor.scrollIntoView({behavior:'smooth',block:'start'});
+    anchor.classList.remove('flash');
+    void anchor.offsetWidth;
+    anchor.classList.add('flash');
+  }
+ },
  gosync(){dashMode=false;if(isWide()){rtab='setting';ui.rtab='setting';saveUi();render();$('rbody').scrollTop=0;}else{tab='setting';rtab='setting';render();$('rbody').scrollTop=0;}},
  toggledash(){dashMode=!dashMode;if(dashMode)ensureDashInit();render();if(dashMode)$('pane-dash').scrollTop=0;},
  dashpreset(d){applyDashPreset(d.p);renderDash();},
  dashprjtoggle(d){dash.prj=(dash.prj===d.p?'':d.p);const sel=$('dashPrj');if(sel)sel.value=dash.prj;renderDashResults();},
+ dashsectoggle(d){dash.sec=(dash.sec===d.s?'':d.s);renderDashResults();},
  dashopenday(d){if(!d.d)return;view=d.d;dashMode=false;if(!isWide())tab='today';render();$('pane-left').scrollTop=0;toast(d.d.replace(/-/g,'/')+' を開きました');},
- dashreset(){applyDashPreset('7d');dash.prj='';dash.includeTodo=false;dash.q='';dash.sort='date_desc';renderDash();},
+ dashreset(){applyDashPreset('7d');dash.prj='';dash.sec='';dash.includeTodo=false;dash.q='';dash.sort='date_desc';renderDash();},
  dashcsv(){const rows=collectDashRows();if(!rows.length){toast('出力できるログがありません');return;}const name=`TCCM_log_${dash.from||'all'}_${dash.to||'all'}.csv`;saveFile(name,'text/csv;charset=utf-8',buildDashCsv(rows));toast(`CSV をダウンロードしました（${rows.length}件）`);},
  dashtsv(){const rows=collectDashRows();if(!rows.length){toast('コピーできるログがありません');return;}copy(buildDashTsv(rows),`TSV をコピーしました（${rows.length}件）`);},
  day(d){view=+d.n?addDays(view,+d.n):today();render();},
@@ -2945,7 +3240,7 @@ let lastDay=today(),lastMin=-1;
 setInterval(()=>{if(drag)return;const td=today();if(td!==lastDay){if(view===lastDay)view=td;lastDay=td;render();return;}
   document.querySelectorAll('.estb').forEach(b=>{const e=+b.dataset.e;b.hidden=!(e&&Date.now()-+b.dataset.s>=e*60000);});
   document.querySelectorAll('.el[data-s]').forEach(el=>{const ms=Date.now()-+el.dataset.s,e=+el.dataset.e;el.textContent=hms(ms);el.classList.toggle('over',!!e&&ms>e*60000);});
-  const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&!dashMode&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;}else renderHead();}
+  const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&!dashMode&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;if(activeRight()==='section'){const ry=$('rbody').scrollTop;renderRight();$('rbody').scrollTop=ry;}}else if(!$('ovl').classList.contains('on')&&!dashMode&&activeRight()==='section'){const ry=$('rbody').scrollTop;renderRight();renderHead();$('rbody').scrollTop=ry;}else renderHead();}
 },1000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(syncTimer){clearTimeout(syncTimer);syncTimer=null;writeSyncFile(false);}}
