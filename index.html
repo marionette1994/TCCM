@@ -65,14 +65,14 @@ header{padding:10px 14px 8px;border-bottom:2px solid var(--sumi);background:var(
 #body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .pane{flex:1;min-height:0;overflow-y:auto;padding-bottom:90px}
 #pane-right{display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
-#rtabs{display:none;flex:none;border-bottom:1px solid var(--line);background:var(--paper);padding:0 10px;gap:2px}
-#rtabs button{padding:10px 12px;font-size:13px;color:var(--usu);letter-spacing:.04em;white-space:nowrap;border-bottom:2px solid transparent}
+#rtabs{display:none;flex:none;border-bottom:1px solid var(--line);background:var(--paper);padding:0 6px;gap:2px;overflow-x:auto;scrollbar-width:thin}
+#rtabs button{flex:none;padding:10px 9px;font-size:13px;color:var(--usu);letter-spacing:.03em;white-space:nowrap;border-bottom:2px solid transparent}
 #rtabs button:hover{color:var(--sumi)}
 #rtabs button.on{color:var(--shu);font-weight:700;border-bottom-color:var(--shu)}
 #rbody{flex:1;min-height:0;overflow-y:auto;padding-bottom:90px}
 
-nav{display:flex;border-top:1px solid var(--line);background:var(--paper);flex:none}
-nav button{flex:1;padding:10px 2px 12px;font-size:11px;color:var(--usu);letter-spacing:.02em;white-space:nowrap}
+nav{display:flex;border-top:1px solid var(--line);background:var(--paper);flex:none;overflow-x:auto}
+nav button{flex:1 0 auto;padding:10px 3px 12px;font-size:10.5px;color:var(--usu);letter-spacing:.01em;white-space:nowrap}
 nav button.on{color:var(--shu);font-weight:700;box-shadow:inset 0 2px 0 var(--shu)}
 
 .runwrap{position:sticky;top:0;z-index:5}
@@ -123,6 +123,8 @@ body.clip .runbar button{padding:6px 8px}
 .task .tt{flex:none;text-align:right;font-size:11px;color:var(--usu)}
 .task .tt b{font-size:16px;color:var(--sumi)}
 .task .tt b.over{color:var(--shu)}
+.task .qadd{flex:none;border:1px solid var(--sumi);border-radius:4px;padding:5px 8px;font-size:11px;background:var(--paper);color:var(--sumi);white-space:nowrap}
+.task .qadd:hover{background:var(--sumi);color:var(--washi)}
 
 .flt{display:flex;gap:6px;padding:10px 14px 2px;overflow-x:auto;white-space:nowrap;margin:0;flex-wrap:wrap}
 .flt button{flex:none}
@@ -561,7 +563,7 @@ let tab='today',rtab='inbox',view=today(),range='7';
 let sortMode=false,drag=null;
 let ui={sec:'',hideDone:false,rtab:'inbox'};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
-if(['inbox','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
+if(['inbox','repeat','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
 const saveUi=()=>{try{localStorage.setItem(KEY+'.ui',JSON.stringify(ui));}catch(e){}};
 const activeRight=()=>isWide()?rtab:(tab==='today'?'':tab);
 
@@ -584,21 +586,21 @@ function render(){
     $('pane-right').classList.toggle('hide',showL);
     if(showL)renderToday();
     else renderRight();
-    $('fab').style.display=(tab==='today'||tab==='routine'||tab==='inbox')?'':'none';
+    $('fab').style.display=(tab==='today'||tab==='routine'||tab==='inbox'||tab==='repeat')?'':'none';
   }
 }
 function renderNav(){
-  const T=[['today','今日'],['inbox','やること'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  const T=[['today','今日'],['inbox','やること'],['repeat','くり返し'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
   $('nv').innerHTML=T.map(t=>`<button data-act="tab" data-t="${t[0]}" class="${tab===t[0]?'on':''}">${t[1]}</button>`).join('');
 }
 function renderRTabs(){
-  const T=[['inbox','やること'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
+  const T=[['inbox','やること'],['repeat','くり返し'],['ext','他アプリ取込'],['routine','ルーチン'],['review','ふりかえり'],['setting','設定']];
   $('rtabs').innerHTML=T.map(t=>`<button data-act="rtab" data-t="${t[0]}" class="${rtab===t[0]?'on':''}">${t[1]}</button>`).join('');
 }
 function renderRight(){
   const r=activeRight();
   if(!r)return;
-  ({inbox:renderInbox,ext:renderExt,routine:renderRoutine,review:renderReview,setting:renderSetting})[r]();
+  ({inbox:renderInbox,repeat:renderRepeat,ext:renderExt,routine:renderRoutine,review:renderReview,setting:renderSetting})[r]();
 }
 function calc(){const day=ensureDay(view);const now=Date.now();const rs=runs();const isT=view===today();
   let rest=0,done=0;for(const t of day.tasks){if(!t.start)rest+=t.est||0;else if(t.end)done+=act(t);}
@@ -672,16 +674,26 @@ function renderToday(){const c=calc();const list=sorted(c.day);const td=today();
   if(list.length&&!shown)h+=`<div class="empty">${ui.hideDone?'未完了のタスクはありません。':'このセクションにタスクはありません。'}</div>`;
   $('pane-left').innerHTML=h;}
 
-function inboxSorted(){return S.inbox.slice().sort((a,b)=>(a.order||0)-(b.order||0));}
-function renderInbox(){let h='<div class="pad" style="padding-bottom:0"><h2>やること</h2><p class="hint">日付を決めていないタスクの置き場です。▶ でいますぐ開始、クリックで編集できます。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="iadd">＋ やることを追加</button><button class="btn" data-act="ibulk">一括登録（Markdown・CSV）</button></div></div>';
-  const list=inboxSorted();if(!list.length)h+='<div class="empty">まだありません。<br>「＋ やることを追加」から登録してください。</div>';
+function inboxSorted(keepOnly){return S.inbox.filter(x=>keepOnly===undefined?true:!!x.keep===!!keepOnly).sort((a,b)=>(a.order||0)-(b.order||0));}
+function renderInbox(){const list=inboxSorted(false);
+  let h=`<div class="pad" style="padding-bottom:0"><h2>やること${list.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${list.length}件</span>`:''}</h2><p class="hint">日付を決めていない単発タスクの置き場です。▶ でいますぐ開始、クリックで編集できます（くり返し使うタスクは「くり返し」タブへ）。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="iadd">＋ やることを追加</button><button class="btn" data-act="ibulk">一括登録（Markdown・CSV）</button></div></div>`;
+  if(!list.length)h+='<div class="empty">まだありません。<br>「＋ やることを追加」から登録してください。</div>';
   for(const t of list){const p=proj(t.projectId),mo=mode(t.modeId);
-    h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
-     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}${t.keep?'<span>くり返し使う</span>':''}</div></div>
+    h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}" title="今日へ追加してすぐ開始">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
+     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}</div></div>
      <div class="tt num"><b>${t.est||0}</b>分</div></div>`;}
   $('rbody').innerHTML=h;}
-function inboxSheet(id){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',note:'',keep:false};if(!t)return;
-  openSheet(`<h3>${id?'やることの編集':'やることを追加'}</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
+function renderRepeat(){const list=inboxSorted(true);
+  let h=`<div class="pad" style="padding-bottom:0"><h2>くり返し${list.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${list.length}件</span>`:''}</h2><p class="hint">1日に何度も行うタスクの置き場です。▶ で今日に追加してすぐ開始、＋今日 で未着手のまま今日のリストに追加できます。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="repadd">＋ くり返しタスクを追加</button></div></div>`;
+  if(!list.length)h+='<div class="empty">まだありません。<br>「Fatima確認対応」「メールチェック」など<br>1日に何度も行うタスクを登録できます。</div>';
+  for(const t of list){const p=proj(t.projectId),mo=mode(t.modeId);
+    h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}" title="今日へ追加してすぐ開始">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
+     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}</div></div>
+     <div class="tt num"><b>${t.est||0}</b>分</div><button class="qadd" data-act="itodayrow" data-id="${t.id}" title="実行中タスクを止めずに今日のリストへ追加">＋今日</button></div>`;}
+  $('rbody').innerHTML=h;}
+function inboxSheet(id,defKeep){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',note:'',keep:!!defKeep};if(!t)return;
+  const title=id?(t.keep?'くり返しタスクの編集':'やることの編集'):(defKeep?'くり返しタスクを追加':'やることを追加');
+  openSheet(`<h3>${title}</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
   <div class="row"><div class="f"><label>プロジェクト</label><select id="f_prj">${prjOpts(t.projectId)}</select></div><div class="f"><label>モード</label><select id="f_mode">${modeOpts(t.modeId)}</select></div></div>
   <div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div>
   <div class="f"><label class="chk"><input type="checkbox" id="f_keep" ${t.keep?'checked':''}>開始してもリストに残す（くり返し使う）</label></div>
@@ -2164,9 +2176,10 @@ const A={
  rtab(d){rtab=d.t;tab=d.t;ui.rtab=d.t;saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;},
  gosync(){if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;}else{tab='setting';rtab='setting';render();$('rbody').scrollTop=0;}},
  day(d){view=+d.n?addDays(view,+d.n):today();render();},
- add(){tab==='routine'?routineSheet(''):tab==='inbox'?inboxSheet(''):addSheet();},
+ add(){tab==='routine'?routineSheet(''):tab==='inbox'?inboxSheet('',false):tab==='repeat'?inboxSheet('',true):addSheet();},
  addtask(){addSheet();},
- iadd(){inboxSheet('');},
+ iadd(){inboxSheet('',false);},
+ repadd(){inboxSheet('',true);},
  radd(){routineSheet('');},
  close(){closeSheet();},
  chip(d,el){$('f_est').value=d.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));},
@@ -2241,7 +2254,8 @@ const A={
   if(id)Object.assign(S.inbox.find(x=>x.id===id),v);else S.inbox.push(Object.assign({id:uid(),order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1},v));save();closeSheet();render();},
  istart(d){const t=fromInbox(d.id);if(!t)return;save();view=today();if(!isWide())tab='today';startTask(view,t.id);$('pane-left').scrollTop=0;},
  itoday(){const t=fromInbox($('f_id').value);if(!t)return;save();closeSheet();render();toast('今日のリストに追加しました');},
- imv(d){const l=inboxSorted(),i=l.findIndex(x=>x.id===$('f_id').value),j=i+ +d.d;if(i<0||j<0||j>=l.length)return;const x=l[i];l[i]=l[j];l[j]=x;l.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
+ itodayrow(d){const t=fromInbox(d.id);if(!t)return;save();render();toast('「'+t.name+'」を今日のリストに追加しました');},
+ imv(d){const cur=S.inbox.find(x=>x.id===$('f_id').value);if(!cur)return;const l=inboxSorted(!!cur.keep),i=l.findIndex(x=>x.id===cur.id),j=i+ +d.d;if(i<0||j<0||j>=l.length)return;const x=l[i];l[i]=l[j];l[j]=x;l.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
  idel(){const id=$('f_id').value;ask('この「やること」を削除しますか？',()=>{S.inbox=S.inbox.filter(x=>x.id!==id);save();closeSheet();render();});},
  toinbox(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);
   S.inbox.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',note:t.note||'',keep:false,order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1});save();closeSheet();render();toast('やることへ戻しました');},
