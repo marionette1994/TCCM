@@ -194,7 +194,7 @@ h2:first-child{margin-top:0}
 .chk input{width:18px;height:18px;flex:none;cursor:pointer}
 #ask{align-items:center;justify-content:center;z-index:30}
 #ask .box{background:var(--washi);border-radius:8px;padding:18px;width:86%;max-width:380px;border-top:3px solid var(--shu);box-shadow:0 12px 32px rgba(0,0,0,.25)}
-#ask p{margin:0 0 14px;line-height:1.7}
+#ask p{margin:0 0 14px;line-height:1.7;white-space:pre-line}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--sumi);color:var(--washi);padding:8px 16px;border-radius:18px;font-size:13px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none;width:max-content;max-width:86vw;text-align:center;line-height:1.5}
 #toast.on{opacity:.95}
 .srow{display:flex;gap:6px;margin-bottom:6px;align-items:center}
@@ -717,50 +717,77 @@ function normalizeGCalUrl(raw){
     normalized=true;
     note='複数アカウント用の /u/数字/ を除いた標準URLに自動正規化しました';
   }else{
-    const gasClean=s.match(/^(https?:\/\/script\.google\.com\/macros\/s\/[^/?#]+\/(?:exec|dev))([?#].+)$/i);
-    if(gasClean){
-      s=gasClean[1];
+    const wsMultiA=s.match(/^(https?:\/\/script\.google\.com\/a)\/u\/\d+(\/macros\/[^/?#]+\/s\/[^/?#]+\/(?:exec|dev))(?:[?#].*)?$/i);
+    const wsMultiB=s.match(/^(https?:\/\/script\.google\.com\/a\/macros\/[^/?#]+)\/u\/\d+(\/s\/[^/?#]+\/(?:exec|dev))(?:[?#].*)?$/i);
+    const wsAltDomain=s.match(/^(https?:\/\/script\.google\.com\/a)\/([^/?#]+)\/macros\/(?:u\/\d+\/)?(s\/[^/?#]+\/(?:exec|dev))(?:[?#].*)?$/i);
+    if(wsMultiA){
+      s=wsMultiA[1]+wsMultiA[2];
       normalized=true;
-      note='URL末尾の不要なパラメータを自動で取り除きました';
+      note='複数アカウント用の /u/数字/ を除いた Workspace 用標準 URL に自動正規化しました';
+    }else if(wsMultiB){
+      s=wsMultiB[1]+wsMultiB[2];
+      normalized=true;
+      note='複数アカウント用の /u/数字/ を除いた Workspace 用標準 URL に自動正規化しました';
+    }else if(wsAltDomain&&wsAltDomain[2].toLowerCase()!=='macros'){
+      s=wsAltDomain[1]+'/macros/'+wsAltDomain[2]+'/'+wsAltDomain[3];
+      normalized=true;
+      note='Workspace 用標準 URL（/a/macros/ドメイン/s/...）に自動正規化しました';
+    }else{
+      const gasClean=s.match(/^(https?:\/\/script\.google\.com\/(?:a\/macros\/[^/?#]+\/|macros\/)s\/[^/?#]+\/(?:exec|dev))([?#].+)$/i);
+      if(gasClean){
+        s=gasClean[1];
+        normalized=true;
+        note='URL末尾の不要なパラメータを自動で取り除きました';
+      }
     }
   }
   return{url:s,normalized,note};
+}
+function isWorkspaceGCalUrl(raw){
+  const norm=normalizeGCalUrl(raw);
+  if(!norm.url)return false;
+  try{
+    const u=new URL(norm.url);
+    return u.hostname.toLowerCase()==='script.google.com'&&/^\/a\/macros\/[^/]+\/s\/[^/]+\/(?:exec|dev)$/i.test(u.pathname);
+  }catch(e){return false;}
 }
 function validateGCalUrl(raw){
   const norm=normalizeGCalUrl(raw);
   const url=norm.url;
   if(!url){
-    return{ok:false,url:'',normalized:false,note:'',warning:'',error:'GAS の Web アプリ URL を入力してください'};
+    return{ok:false,url:'',normalized:false,note:'',warning:'',isWorkspace:false,error:'GAS の Web アプリ URL を入力してください'};
   }
   if(!/^https?:\/\//i.test(url)){
-    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'GAS の Web アプリ URL は https:// で始まる URL を指定してください'};
+    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'GAS の Web アプリ URL は https:// で始まる URL を指定してください'};
   }
   let u;
   try{
     u=new URL(url);
   }catch(e){
-    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'GAS の Web アプリ URL の形式が正しくありません'};
+    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'GAS の Web アプリ URL の形式が正しくありません'};
   }
   const host=u.hostname.toLowerCase();
   const isLocal=(host==='localhost'||host==='127.0.0.1');
   if(!isLocal&&u.protocol!=='https:'){
-    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'GAS の Web アプリ URL は https:// で始まる URL を指定してください'};
+    return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'GAS の Web アプリ URL は https:// で始まる URL を指定してください'};
   }
   if(host==='script.google.com'){
     const p=u.pathname;
     if(/\/dev\/?$/i.test(p)){
-      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'テスト用URL（/dev）は外部から接続できません。「デプロイ → 新しいデプロイ」で発行される /exec のURLを貼ってください'};
+      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'テスト用URL（/dev）は外部から接続できません。「デプロイ → 新しいデプロイ」で発行される /exec のURLを貼ってください'};
     }
     if(/\/(edit|home|projects)(\/|$)/i.test(p)){
-      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'エディタ画面のURLです。「デプロイ → 新しいデプロイ → ウェブアプリ」の /exec URLを貼ってください'};
+      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'エディタ画面のURLです。「デプロイ → 新しいデプロイ → ウェブアプリ」の /exec URLを貼ってください'};
     }
-    if(!/\/macros\/s\/[^/]+\/exec$/i.test(p)){
-      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',error:'GAS ウェブアプリの /exec URL ではありません。「デプロイ → 新しいデプロイ → ウェブアプリ」で発行された https://script.google.com/macros/s/.../exec を貼ってください'};
+    const isStd=/^\/macros\/s\/[^/]+\/exec$/i.test(p);
+    const isWs=/^\/a\/macros\/[^/]+\/s\/[^/]+\/exec$/i.test(p);
+    if(!isStd&&!isWs){
+      return{ok:false,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:'GAS ウェブアプリの /exec URL ではありません。「デプロイ → 新しいデプロイ → ウェブアプリ」で発行された https://script.google.com/macros/s/.../exec（または /a/macros/ドメイン/s/.../exec）を貼ってください'};
     }
-    return{ok:true,url,normalized:norm.normalized,note:norm.note,warning:'',error:''};
+    return{ok:true,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:isWs,error:''};
   }
   if(isLocal){
-    return{ok:true,url,normalized:norm.normalized,note:norm.note,warning:'',error:''};
+    return{ok:true,url,normalized:norm.normalized,note:norm.note,warning:'',isWorkspace:false,error:''};
   }
   return{
     ok:true,
@@ -768,6 +795,7 @@ function validateGCalUrl(raw){
     normalized:norm.normalized,
     note:norm.note,
     warning:'通常の GAS URL（https://script.google.com/macros/s/.../exec）とは異なるドメインです。URL の貼り間違いがないか確認してください。',
+    isWorkspace:false,
     error:''
   };
 }
@@ -1966,6 +1994,7 @@ function fmtDiagTime(ts){
 }
 function gcalDiagHtml(creds,cals){
   const directUrl=buildGCalDirectUrl(creds.url,creds.token);
+  const copyDirectBtn=`<button id="gcalCopyDirectBtn" class="btn sm pri" data-act="gcalcopydirect" ${directUrl?'':'disabled'}>確認用 URL をコピー（シークレットウィンドウ用）</button>`;
   const directBtn=directUrl
     ?`<a id="gcalDirectLink" class="btn sm" href="${esc(directUrl)}" target="_blank" rel="noopener">ブラウザの新規タブで GAS 応答を直接確認する ↗</a>`
     :`<a id="gcalDirectLink" class="btn sm" href="#" style="opacity:.5;pointer-events:none" target="_blank" rel="noopener">ブラウザの新規タブで GAS 応答を直接確認する ↗</a>`;
@@ -1979,11 +2008,13 @@ function gcalDiagHtml(creds,cals){
     </div>`;
   }
   if(gcalDiag.status==='error'){
+    const isWs=isWorkspaceGCalUrl(creds.url);
     return `<div id="gcalDiag" class="diagbox err">
       <div class="diaghead">✕ 接続テスト失敗：${esc(gcalDiag.message)}</div>
       ${gcalDiag.testedAt?`<div class="diagmeta num">確認時刻：${esc(fmtDiagTime(gcalDiag.testedAt))}</div>`:''}
       ${gcalDiag.notice?`<div class="diagmeta">※ ${esc(gcalDiag.notice)}</div>`:''}
       ${gcalDiag.warning?`<div class="diagmeta" style="color:#9a6210">⚠ ${esc(gcalDiag.warning)}</div>`:''}
+      ${isWs?`<div class="diagmeta" style="color:#9a6210;font-weight:700;margin-top:6px">⚠ 会社 Google Workspace アカウント用の URL（<code>/a/macros/...</code>）が指定されています。組織設定により「アクセスできるユーザー：全員」にできない場合があります。その場合は個人の Google アカウント（<code>@gmail.com</code> 等）で GAS を作成してデプロイしてください。</div>`:''}
       ${gcalDiag.detail?`<div class="diagdetail mono">${esc(gcalDiag.detail)}</div>`:''}
       <div style="font-weight:700;font-size:12px;margin-top:8px">よくある原因（上から確認してください）：</div>
       <ol class="diagcauses">
@@ -1994,8 +2025,8 @@ function gcalDiagHtml(creds,cals){
       </ol>
       <div class="diagrescue">
         <div style="font-weight:700;font-size:12px;margin-bottom:6px">直接確認・手動診断ツール</div>
-        <div class="btns" style="margin:4px 0">${directBtn}</div>
-        <p class="hint" style="margin:4px 0">新規タブで <code>{"ok":true,"calendars":[...]}</code> が表示されたのに失敗する場合は、ブラウザ拡張機能やネットワーク制限が原因の可能性があります。表示された JSON を下に貼り付けて診断・反映できます。</p>
+        <div class="btns" style="margin:4px 0">${copyDirectBtn}${directBtn}</div>
+        <p class="hint" style="margin:4px 0">※ 通常タブで開くとログイン済み Cookie の影響で「自分のみ」設定でも JSON が表示されて誤診しやすいため、<strong>「確認用 URL をコピー」→ <code>Ctrl+Shift+N</code> でシークレットウィンドウを開いて貼り付け</strong>て確認してください。<br>・<strong>Google ログイン画面が出る</strong> → 公開設定「全員」漏れ（または Workspace 制限）<br>・<strong><code>unauthorized</code> が出る</strong> → 合言葉トークン不一致／「新バージョン」未反映<br>・<strong><code>{"ok":true,"calendars":[...]}</code> が出る</strong> → GAS 側は正常（拡張機能や通信制限を確認／下の欄に JSON を貼り付けて反映可能）</p>
         <textarea id="gcalManualJson" class="mono" placeholder='{"ok":true,"calendars":[{"id":"...","name":"メイン","primary":true}]}'></textarea>
         <div class="btns" style="margin:6px 0 0"><button class="btn sm pri" data-act="gcalapplyjson">貼り付けた JSON を診断・反映する</button></div>
       </div>
@@ -2005,6 +2036,18 @@ function gcalDiagHtml(creds,cals){
     return `<div id="gcalDiag" class="diagbox warn">
       <div class="diaghead">⚠ ${esc(gcalDiag.message)}</div>
       ${gcalDiag.notice?`<div class="diagmeta">※ ${esc(gcalDiag.notice)}</div>`:''}
+    </div>`;
+  }
+  if(!creds.url||!creds.token){
+    if(cals.length){
+      return `<div id="gcalDiag" class="diagbox warn">
+        <div class="diaghead">⚠ このブラウザには GAS URL／合言葉トークンが未設定です</div>
+        <div class="diagmeta">URL と合言葉トークンはバックアップ JSON には含まれません。別PCで設定済みの場合は同じ URL とトークンを入力し、「接続テスト・カレンダー一覧を更新」を押してください（引き継ぎ済みのカレンダー設定：${cals.length}件）。</div>
+      </div>`;
+    }
+    return `<div id="gcalDiag" class="diagbox">
+      <div class="diaghead" style="color:var(--usu)">未テスト</div>
+      <div class="diagmeta">URL と合言葉トークンを入力し、「接続テスト・カレンダー一覧を更新」を押してください（入力内容は自動で保存されます）。</div>
     </div>`;
   }
   if(cals.length){
@@ -2049,11 +2092,11 @@ function gcalSettingHtml(){
       <div class="f"><label>既定モード</label><select id="gcalMode">${modeOpts(st.gcalModeId||'')}</select></div>
     </div>
     <details class="spec">
-      <summary>GAS の設置手順（3 ステップ）とスクリプトのワンクリックコピー</summary>
+      <summary>GAS の設置手順（4 ステップ）とスクリプトのワンクリックコピー</summary>
       <ol class="hint" style="padding-left:20px;margin:8px 0">
-        <li>Google Apps Script（<code>https://script.google.com/</code>）を開き、「新しいプロジェクト」を作成します。</li>
-        <li>下の「GAS コードをコピー」を押し、エディタに貼り付けて保存します（上の合言葉トークン欄に入力済みなら <code>SECRET_TOKEN</code> に自動埋め込みされます）。</li>
-        <li>うまく繋がらない場合や初回設定時は、GAS エディタ上部で <code>testCalendarAccess</code> を選んで一度「▶ 実行」し、カレンダーへのアクセス権限を承認してください。</li>
+        <li><strong>個人の Google アカウント（<code>@gmail.com</code> 等）</strong>で Google Apps Script（<code>https://script.google.com/</code>）を開き、「新しいプロジェクト」を作成します（※会社 Google Workspace アカウントでは組織設定により「全員」公開できない場合があります）。</li>
+        <li>上の「合言葉トークン」を入力（初回のみ「ランダム生成」）してから下の「GAS コードをコピー」を押し、エディタに貼り付けて保存します（<code>SECRET_TOKEN</code> に自動埋め込みされます）。</li>
+        <li>GAS エディタ上部で <code>testCalendarAccess</code> を選んで一度「▶ 実行」し、カレンダーへのアクセス権限を承認します（「このアプリは Google で確認されていません」が出たら「詳細」→「（プロジェクト名）に移動」→「許可」）。</li>
         <li>右上「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、次のユーザーとして実行「自分」、アクセスできるユーザー<strong>「全員」</strong>でデプロイし、発行された <code>/exec</code> の URL を上の入力欄に貼り付けて「接続テスト・カレンダー一覧を更新」を押します。</li>
       </ol>
       <p class="hint">※ コードやトークンを変更した後は、必ず<strong>「デプロイ → デプロイを管理 → 編集（鉛筆）→ バージョン：新バージョン → デプロイ」</strong>で更新してください（保存だけでは公開中の Web アプリに反映されません）。</p>
@@ -2157,17 +2200,17 @@ function saveFile(name,mime,text){
   const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function fallbackCopy(text){
+function fallbackCopy(text,okMsg){
   const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:-9999px;opacity:0';
   document.body.appendChild(ta);ta.focus();ta.select();
   let ok=false;try{ok=document.execCommand('copy');}catch(e){}
   ta.remove();
-  toast(ok?'コピーしました':'コピーに失敗しました');
+  toast(ok?(okMsg||'コピーしました'):'コピーに失敗しました');
 }
-function copy(text){
+function copy(text,okMsg){
   if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(()=>toast('コピーしました')).catch(()=>fallbackCopy(text));
-  }else fallbackCopy(text);
+    navigator.clipboard.writeText(text).then(()=>toast(okMsg||'コピーしました')).catch(()=>fallbackCopy(text,okMsg));
+  }else fallbackCopy(text,okMsg);
 }
 
 /* ---------- イベント ---------- */
@@ -2200,11 +2243,29 @@ const A={
   closeSheet();render();gcalSummaryToast(res);
  },
  gcalgentoken(){
-  const tok=genGCalToken();
-  const el=$('gcalToken');
-  if(el)el.value=tok;
-  readAndSaveGCalInputs();
-  toast('合言葉トークンを生成して保存しました');
+  const urlVal=($('gcalUrl')?$('gcalUrl').value:loadGCalCreds().url).trim();
+  const curTok=($('gcalToken')?$('gcalToken').value:loadGCalCreds().token).trim();
+  const doGen=()=>{
+    const tok=genGCalToken();
+    const el=$('gcalToken');
+    if(el)el.value=tok;
+    readAndSaveGCalInputs();
+    toast(urlVal
+      ?'新しい合言葉トークンを生成・保存しました（GAS 側の SECRET_TOKEN も書き換えて「新バージョン」で再デプロイしてください）'
+      :'合言葉トークンを生成して保存しました');
+  };
+  if(urlVal||curTok){
+    ask('既に GAS Web アプリ URL または合言葉トークンが入力されています。\n既にデプロイ済みの GAS がある場合は「ランダム生成」を押さず、GAS 側の SECRET_TOKEN を入力してください。\nトークンを変更した場合は GAS 側も書き換えて「デプロイを管理 → 編集 → 新バージョン」で再デプロイが必要です。\n\n新しいトークンを生成して上書きしますか？',doGen);
+    return;
+  }
+  doGen();
+ },
+ gcalcopydirect(){
+  const rawUrl=$('gcalUrl')?$('gcalUrl').value:loadGCalCreds().url;
+  const rawTok=$('gcalToken')?$('gcalToken').value:loadGCalCreds().token;
+  const du=buildGCalDirectUrl(rawUrl,rawTok);
+  if(!du){toast('先に有効な GAS Web アプリ URL を入力してください');return;}
+  copy(du,'確認用 URL をコピーしました（Ctrl+Shift+N のシークレットウィンドウに貼り付けて確認してください）');
  },
  gcalsave(){
   const input=readAndSaveGCalInputs();
@@ -2409,12 +2470,14 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{
   if(e.target.id==='f_bulk'){bulkPreview();return;}
   if(e.target.id==='gcalUrl'||e.target.id==='gcalToken'){
+    const du=buildGCalDirectUrl($('gcalUrl')?$('gcalUrl').value:'',$('gcalToken')?$('gcalToken').value:'');
     const lnk=$('gcalDirectLink');
     if(lnk){
-      const du=buildGCalDirectUrl($('gcalUrl')?$('gcalUrl').value:'',$('gcalToken')?$('gcalToken').value:'');
       if(du){lnk.href=du;lnk.style.opacity='';lnk.style.pointerEvents='';}
       else{lnk.href='#';lnk.style.opacity='.5';lnk.style.pointerEvents='none';}
     }
+    const cbtn=$('gcalCopyDirectBtn');
+    if(cbtn)cbtn.disabled=!du;
   }
 });
 document.addEventListener('keydown',e=>{
