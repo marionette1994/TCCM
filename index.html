@@ -701,6 +701,7 @@ function secSlots(){
   });
 }
 function secAt(ts){const d=new Date(ts),m=d.getHours()*60+d.getMinutes();const a=S.settings.sections.slice().sort((x,y)=>mins(x.start)-mins(y.start));let r=a[a.length-1];for(const s of a)if(mins(s.start)<=m)r=s;return r;}
+function syncSectionByStart(t){if(!t||typeof t.start!=='number'||!Number.isFinite(t.start))return null;const sc=secAt(t.start);if(!sc)return null;const moved=t.section!==sc.id;t.section=sc.id;return moved?sc:null;}
 const secIdx=id=>{const i=secs().findIndex(s=>s.id===id);return i<0?0:i;};
 const proj=id=>S.projects.find(p=>p.id===id);
 const mode=id=>S.modes.find(m=>m.id===id);
@@ -724,16 +725,16 @@ function runTask(){const r=runs();return r.length?r[r.length-1].t:null;}
 /* ---------- 操作 ---------- */
 function prevEnd(exId){const td=today(),base=new Date(td+'T00:00:00');base.setHours(S.settings.dayStart,0,0,0);const lo=base.getTime(),now=Date.now();let m=0;
   for(const d of [td,addDays(td,-1)]){const day=S.days[d];if(day)for(const t of day.tasks)if(t.id!==exId&&t.end&&t.end>=lo&&t.end<=now&&t.end>m)m=t.end;}return m;}
-function startTask(date,id,fromPrev){let now=Date.now();const cur=runs().length>0;if(cur&&!S.settings.multi){for(const r of runs())r.t.end=now;S.runs=[];}
+function startTask(date,id,fromPrev){let now=Date.now();const cur=runs().length>0;if(cur&&!S.settings.multi){for(const r of runs()){r.t.end=now;syncSectionByStart(r.t);}S.runs=[];}
   if(fromPrev===undefined)fromPrev=!!S.settings.startFromPrev;
   if(!cur&&fromPrev){const pe=prevEnd(id);if(pe&&pe<now){now=pe;toast(hm(pe)+' から開始（前タスクの終了時刻）');}}
   let t=findTask(date,id);if(!t)return;const td=today();
   if(date!==td){S.days[date].tasks=S.days[date].tasks.filter(x=>x!==t);dayW(td).tasks.push(t);date=td;}
   t.start=now;t.end=null;t.section=secAt(now).id;S.runs.push({date,id:t.id});save();render();}
 function pickRun(id){const rs=runs();const r=id?rs.find(x=>x.id===id):rs[rs.length-1];return r?r.t:null;}
-function finishRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('完了　'+dur(act(t)));}
-function finishEst(id){const t=pickRun(id);if(!t)return;const e=Math.min(Date.now(),t.start+(t.est||0)*60000);t.end=Math.max(t.start,e);S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('見積通りに完了　'+hm(t.start)+'–'+hm(t.end)+'（'+dur(act(t))+'）');}
-function pauseRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();S.runs=S.runs.filter(x=>x.id!==t.id);
+function finishRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();const moved=syncSectionByStart(t);S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('完了　'+dur(act(t))+(moved?'（'+moved.name+'へ移動）':''));}
+function finishEst(id){const t=pickRun(id);if(!t)return;const e=Math.min(Date.now(),t.start+(t.est||0)*60000);t.end=Math.max(t.start,e);const moved=syncSectionByStart(t);S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('見積通りに完了　'+hm(t.start)+'–'+hm(t.end)+'（'+dur(act(t))+'）'+(moved?'（'+moved.name+'へ移動）':''));}
+function pauseRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();syncSectionByStart(t);S.runs=S.runs.filter(x=>x.id!==t.id);
   const d=dayW(today());const minO=d.tasks.reduce((m,x)=>Math.min(m,x.order||0),0);
   d.tasks.push({id:uid(),name:t.name,est:Math.max(1,(t.est||0)-act(t)),projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:t.note||'',routineId:null,order:minO-1});
   save();render();toast('中断しました（残りを未着手に戻しました）');}
@@ -1975,7 +1976,7 @@ function applyExtImport(draft,dupMode){
       ex.name=it.name;ex.est=it.est;ex.projectId=prjId;ex.modeId=modId;ex.extApp=it.extApp;ex.extKey=it.extKey;
       if(existing.kind==='task'){
         ex.section=secId;
-        if(it.start&&it.end){ex.start=it.start;ex.end=it.end;delete ex.calBegin;}
+        if(it.start&&it.end){ex.start=it.start;ex.end=it.end;syncSectionByStart(ex);delete ex.calBegin;}
         else if(it.start&&!it.end){ex.calBegin=it.start;}
         ex.note=it.note;
       }else if(existing.kind==='inbox'){
@@ -2001,6 +2002,7 @@ function applyExtImport(draft,dupMode){
         note:noteText,routineId:null,order:nextOrder(d),
         extApp:it.extApp,extKey:it.extKey
       };
+      if(isDone)syncSectionByStart(t);
       if(it.start&&!it.end)t.calBegin=it.start;
       d.tasks.push(t);
       createdId=t.id;
@@ -2929,7 +2931,7 @@ const A={
  wd(d,el){el.classList.toggle('on');$('f_type').value='weekly';},
  addsave(){const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}const day=dayW(view);
   let rec=null;if($('f_rec')&&$('f_rec').checked){rec=readRec(view);if(!rec)return;}
-  const t=Object.assign({id:uid(),start:null,end:null,note:'',routineId:null,order:nextOrder(day)},v);if(rec){t.start=rec[0];t.end=rec[1];t.section=secAt(rec[0]).id;}day.tasks.push(t);
+  const t=Object.assign({id:uid(),start:null,end:null,note:'',routineId:null,order:nextOrder(day)},v);if(rec){t.start=rec[0];t.end=rec[1];syncSectionByStart(t);}day.tasks.push(t);
   if(rec){save();closeSheet();render();toast('記録しました　'+hm(rec[0])+'–'+hm(rec[1])+'（'+dur(act(t))+'）');return;}
   const now=$('f_now')&&$('f_now').checked;save();closeSheet();if(now)startTask(view,t.id);else render();},
  sortmode(){sortMode=!sortMode;render();},
@@ -3029,8 +3031,8 @@ const A={
  snap(){const t=runTask();if(!t)return;const pe=prevEnd(t.id);if(!pe||pe>=t.start)return;t.start=pe;t.section=secAt(pe).id;save();render();toast('開始を '+hm(pe)+' に合わせました');},
  finish(d){finishRun(d.id);},
  rec(d){recSheet(d.id);},
- recsave(){const t=findTask(view,$('f_id').value);if(!t)return;const r=readRec(view);if(!r)return;t.start=r[0];t.end=r[1];t.section=secAt(r[0]).id;t.note=$('f_note').value;
-  save();closeSheet();render();toast('記録しました　'+hm(r[0])+'–'+hm(r[1])+'（'+dur(act(t))+'）');},
+ recsave(){const t=findTask(view,$('f_id').value);if(!t)return;const r=readRec(view);if(!r)return;t.start=r[0];t.end=r[1];const moved=syncSectionByStart(t);t.note=$('f_note').value;
+  save();closeSheet();render();toast('記録しました　'+hm(r[0])+'–'+hm(r[1])+'（'+dur(act(t))+'）'+(moved?'（'+moved.name+'へ移動）':''));},
  recprev(){const pe=lastEndOn(view,$('f_id')?$('f_id').value:'');if(!pe){toast('この日に終了したタスクがありません');return;}const len=readRec(view);
   const keep=len?len[1]-len[0]:0;$('f_rs').value=hm(pe);if(keep)$('f_re').value=hm(Math.min(Date.now(),pe+keep));},
  recest(){const a=$('f_rs').value;if(!a)return;const s0=tsFor(view,a),est=$('f_est')?+$('f_est').value||0:+((findTask(view,$('f_id')&&$('f_id').value)||{}).est||0);$('f_re').value=hm(Math.min(Date.now(),s0+est*60000));},
@@ -3038,14 +3040,16 @@ const A={
   save();render();toast('ルーチンを'+rm.length+'件追加しました');},
  finishest(d){finishEst(d.id);},
  endest(){const t=findTask(view,$('f_id').value);if(!t||!t.start)return;if(!t.end){closeSheet();finishEst(t.id);return;}
-  const e=t.start+(t.est||0)*60000;if(e>Date.now()){toast('見積通りの終了時刻がまだ来ていません');return;}t.end=e;save();closeSheet();render();toast('終了を '+hm(e)+' にしました（見積通り）');},
+  const e=t.start+(t.est||0)*60000;if(e>Date.now()){toast('見積通りの終了時刻がまだ来ていません');return;}t.end=e;const moved=syncSectionByStart(t);save();closeSheet();render();toast('終了を '+hm(e)+' にしました（見積通り）'+(moved?'（'+moved.name+'へ移動）':''));},
  pause(d){pauseRun(d.id);},
  multi(){S.settings.multi=!S.settings.multi;save();render();toast(S.settings.multi?'並行実行ON：実行中のタスクを止めずに別のタスクを開始できます':'並行実行OFF：開始すると実行中のタスクは終了します');},
  edit(d){editSheet(d.id);},
- editsave(){const t=findTask(view,$('f_id').value);if(!t)return;const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}Object.assign(t,v);t.note=$('f_note').value;
+ editsave(){const t=findTask(view,$('f_id').value);if(!t)return;const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}const prevSec=t.section;Object.assign(t,v);t.note=$('f_note').value;
   if(t.start&&$('f_st')&&$('f_st').value){t.start=tsFor(view,$('f_st').value);if(t.end&&$('f_en').value){let e=tsFor(view,$('f_en').value);if(e<t.start)e+=864e5;t.end=e;}
    if(!t.end&&t.start>Date.now())t.start=Date.now();}
-  save();closeSheet();render();},
+  const moved=(t.start&&t.end)?syncSectionByStart(t):null;
+  save();closeSheet();render();
+  if(moved||(t.start&&t.end&&t.section!==prevSec)){const sc=S.settings.sections.find(x=>x.id===t.section);if(sc)toast('開始時刻に合わせて「'+sc.name+'」へ移動しました');}},
  mv(d){move(view,$('f_id').value,+d.d);render();toast(+d.d<0?'上へ移動':'下へ移動');},
  tomorrow(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
  redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);d.tasks.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)});save();closeSheet();view=td;render();toast('今日に追加しました');},
@@ -3152,6 +3156,7 @@ document.addEventListener('change',e=>{
   if(e.target.name==='extdup'){extDupMode=e.target.value;renderRight();return;}
   if(e.target.id==='f_rec'){$('recbox').hidden=!e.target.checked;const n=$('f_now');if(n&&e.target.checked)n.checked=false;return;}
   if(e.target.id==='f_now'&&e.target.checked&&$('f_rec')){$('f_rec').checked=false;$('recbox').hidden=true;}
+  if(e.target.id==='f_st'&&e.target.value&&$('f_sec')){const sc=secAt(tsFor(view,e.target.value));if(sc)$('f_sec').value=sc.id;return;}
   if(e.target.id==='optWrap'){S.settings.wrap=e.target.checked;save();render();return;}
   if(e.target.dataset.rt){const r=S.routines.find(x=>x.id===e.target.dataset.rt);if(r){r.active=e.target.checked;save();const y=$('rbody').scrollTop;render();$('rbody').scrollTop=y;toast(r.active?'有効にしました':'停止しました');}return;}
   if(e.target.id==='optMulti'){S.settings.multi=e.target.checked;save();renderToday();return;}
