@@ -475,6 +475,8 @@ body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
 'use strict';
 const KEY='tccm.v1';
 const GCAL_KEY='tccm.v1.gcal';
+const TODOIST_KEY='tccm.v1.todoist';
+const TODOIST_API_BASE='https://api.todoist.com/api/v1';
 const VER='1.0 (流帖 v1.13 ベース)';
 const PAL=['#3a5a78','#5d7a4a','#c8402f','#8a6d3b','#6b5b95','#2f7f7a'];
 const $=id=>document.getElementById(id);
@@ -870,7 +872,7 @@ function renderToday(){const c=calc();const list=sorted(c.day);const td=today();
 
 function inboxSorted(keepOnly){return S.inbox.filter(x=>keepOnly===undefined?true:!!x.keep===!!keepOnly).sort((a,b)=>(a.order||0)-(b.order||0));}
 function renderInbox(){const list=inboxSorted(false);
-  let h=`<div class="pad" style="padding-bottom:0"><h2>やること${list.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${list.length}件</span>`:''}</h2><p class="hint">日付を決めていない単発タスクの置き場です。▶ でいますぐ開始、クリックで編集できます（くり返し使うタスクは「くり返し」タブへ）。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="iadd">＋ やることを追加</button><button class="btn" data-act="ibulk">一括登録（Markdown・CSV）</button></div></div>`;
+  let h=`<div class="pad" style="padding-bottom:0"><h2>やること${list.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${list.length}件</span>`:''}</h2><p class="hint">日付を決めていない単発タスクの置き場です。▶ でいますぐ開始、クリックで編集できます（くり返し使うタスクは「くり返し」タブへ）。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="iadd">＋ やることを追加</button><button class="btn" id="todoistImportBtn" data-act="todoistimport" ${todoistBusy?'disabled':''}>${todoistBusy?'Todoist取込中…':'Todoist取込'}</button><button class="btn" data-act="ibulk">一括登録（Markdown・CSV）</button></div></div>`;
   if(!list.length)h+='<div class="empty">まだありません。<br>「＋ やることを追加」から登録してください。</div>';
   for(const t of list){const p=proj(t.projectId),mo=mode(t.modeId);
     h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}" title="今日へ追加してすぐ開始">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
@@ -1718,6 +1720,289 @@ function applyManualGCalJson(rawText){
   toast('calendars 配列が見つかりませんでした');
 }
 
+/* ---------- Todoist 連携（Unified API v1・今日＋期限切れ取込） ---------- */
+let todoistBusy=false;
+let todoistShowToken=false;
+let todoistDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+
+function loadTodoistCreds(){
+  try{
+    const j=JSON.parse(localStorage.getItem(TODOIST_KEY)||'{}');
+    return{token:String(j&&j.token||'').trim()};
+  }catch(e){
+    return{token:''};
+  }
+}
+function saveTodoistCreds(rawToken){
+  const token=String(rawToken||'').trim();
+  try{
+    if(token)localStorage.setItem(TODOIST_KEY,JSON.stringify({token}));
+    else localStorage.removeItem(TODOIST_KEY);
+  }catch(e){}
+  return{token};
+}
+function clearTodoistCreds(){
+  try{localStorage.removeItem(TODOIST_KEY);}catch(e){}
+  todoistShowToken=false;
+}
+function readAndSaveTodoistInput(){
+  const el=$('todoistToken');
+  if(!el)return loadTodoistCreds();
+  return saveTodoistCreds(el.value);
+}
+function localTodayYYYYMMDD(){
+  return dstr(new Date());
+}
+async function todoistRequest(path,token,opts){
+  const o=opts||{};
+  const headers=Object.assign({'Authorization':'Bearer '+token},o.headers||{});
+  let res;
+  try{
+    res=await fetch(TODOIST_API_BASE+path,{
+      method:o.method||'GET',
+      headers,
+      body:o.body
+    });
+  }catch(e){
+    const err=new Error('Todoist API への接続に失敗しました（ネットワーク状態を確認してください）');
+    err.status=0;
+    throw err;
+  }
+  if(!res.ok){
+    let detail='';
+    try{detail=(await res.text()||'').trim().slice(0,200);}catch(e){}
+    let msg='Todoist API エラー（HTTP '+res.status+'）';
+    if(res.status===401||res.status===403)msg='API トークンが無効か権限がありません（HTTP '+res.status+'）。Todoist の API トークンを確認してください。';
+    else if(res.status===429)msg='Todoist API のリクエスト制限に達しました（HTTP 429）。少し待ってから再試行してください。';
+    const err=new Error(msg);
+    err.status=res.status;
+    err.detail=detail;
+    throw err;
+  }
+  if(res.status===204)return null;
+  const txt=await res.text();
+  if(!txt||!txt.trim())return null;
+  try{return JSON.parse(txt);}
+  catch(e){
+    const err=new Error('Todoist API の応答 JSON を解析できませんでした');
+    err.status=res.status;
+    throw err;
+  }
+}
+async function todoistPaginate(basePath,token){
+  const all=[];
+  const seen=new Set();
+  let cursor='';
+  for(let page=0;page<50;page++){
+    const sep=basePath.includes('?')?'&':'?';
+    const path=cursor?`${basePath}${sep}cursor=${encodeURIComponent(cursor)}`:basePath;
+    const data=await todoistRequest(path,token,{method:'GET'});
+    const items=Array.isArray(data)?data:(data&&Array.isArray(data.results)?data.results:[]);
+    for(const it of items)all.push(it);
+    const next=(!Array.isArray(data)&&data&&data.next_cursor)?String(data.next_cursor):'';
+    if(!next||seen.has(next))break;
+    seen.add(next);
+    cursor=next;
+  }
+  return all;
+}
+async function fetchTodoistTodayAndOverdue(token){
+  const filterPath='/tasks/filter?query='+encodeURIComponent('today | overdue')+'&limit=200';
+  try{
+    const raw=await todoistPaginate(filterPath,token);
+    return raw.filter(task=>task&&!task.is_completed&&!task.checked);
+  }catch(e){
+    if(e&&(e.status===401||e.status===403))throw e;
+    const all=await todoistPaginate('/tasks?limit=200',token);
+    const td=localTodayYYYYMMDD();
+    return all.filter(task=>task&&!task.is_completed&&!task.checked&&task.due&&task.due.date&&String(task.due.date).slice(0,10)<=td);
+  }
+}
+async function fetchTodoistProjectMap(token){
+  const map=new Map();
+  try{
+    const list=await todoistPaginate('/projects?limit=200',token);
+    for(const p of list){
+      if(p&&p.id!=null&&p.name)map.set(String(p.id),String(p.name).trim());
+    }
+  }catch(e){}
+  return map;
+}
+function todoistDurationMinutes(task){
+  const d=task&&task.duration;
+  if(d&&typeof d.amount==='number'&&Number.isFinite(d.amount)&&d.amount>0){
+    const u=String(d.unit||'minute').toLowerCase();
+    if(u==='hour'||u==='hours')return Math.max(1,Math.round(d.amount*60));
+    if(u==='day'||u==='days')return Math.max(1,Math.round(d.amount*1440));
+    return Math.max(1,Math.round(d.amount));
+  }
+  return 15;
+}
+function makeTodoistExternalId(task){
+  const id=String(task&&task.id!=null?task.id:'').trim();
+  const dueRaw=task&&task.due&&task.due.date?String(task.due.date).slice(0,10):'';
+  const dueKey=/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)?dueRaw:'nodue';
+  return `todoist:${id}:${dueKey}`;
+}
+function hasTodoistExternalId(extId){
+  if(!extId)return false;
+  if(S.inbox.some(x=>x.externalId===extId||x.extKey===extId))return true;
+  for(const d of Object.keys(S.days)){
+    const day=S.days[d];
+    if(day&&Array.isArray(day.tasks)&&day.tasks.some(t=>t.externalId===extId||t.extKey===extId))return true;
+  }
+  return false;
+}
+async function closeTodoistTask(taskId,token){
+  await todoistRequest(`/tasks/${encodeURIComponent(String(taskId))}/close`,token,{method:'POST'});
+}
+async function persistTccmDataBeforeTodoistClose(){
+  localStorage.setItem(KEY,JSON.stringify(S));
+  localStorage.setItem(KEY+'.dirty','1');
+  if(syncHandle&&syncPerm==='granted'&&S.settings.autoSync!==false){
+    clearTimeout(syncTimer);syncTimer=null;
+    await writeSyncFile(false);
+  }else{
+    scheduleAutoSync();
+  }
+}
+function goToTodoistSetting(){
+  if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();}
+  else{tab='setting';rtab='setting';render();}
+  setTimeout(()=>{
+    const el=$('todoist-section');
+    if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+    const inp=$('todoistToken');
+    if(inp)inp.focus();
+  },50);
+}
+async function testTodoistConnection(){
+  if(todoistBusy)return;
+  const creds=readAndSaveTodoistInput();
+  if(!creds.token){
+    todoistDiag={status:'error',message:'Todoist の API トークンを入力してください',detail:'',testedAt:Date.now(),count:null};
+    renderRight();
+    toast('Todoist の API トークンを入力してください');
+    return;
+  }
+  todoistBusy=true;renderRight();
+  try{
+    const tasks=await fetchTodoistTodayAndOverdue(creds.token);
+    const msg=`接続成功：取込対象（今日＋期限切れ）は ${tasks.length}件です`;
+    todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:tasks.length};
+    todoistBusy=false;
+    renderRight();
+    toast(msg);
+  }catch(e){
+    const msg=String(e&&e.message||e||'Todoist 接続テストに失敗しました');
+    todoistDiag={status:'error',message:msg,detail:String(e&&e.detail||''),testedAt:Date.now(),count:null};
+    todoistBusy=false;
+    renderRight();
+    toast('Todoist 接続テスト失敗：'+msg);
+  }
+}
+async function importTodoistTasks(){
+  if(todoistBusy)return;
+  const creds=$('todoistToken')?readAndSaveTodoistInput():loadTodoistCreds();
+  if(!creds.token){
+    toast('先に Todoist の API トークンを設定してください');
+    goToTodoistSetting();
+    return;
+  }
+  todoistBusy=true;
+  renderRight();
+  try{
+    const tasks=await fetchTodoistTodayAndOverdue(creds.token);
+    if(!tasks.length){
+      todoistDiag={status:'ok',message:'取り込むタスク（今日＋期限切れ）はありませんでした',detail:'',testedAt:Date.now(),count:0};
+      todoistBusy=false;
+      renderRight();
+      toast('取り込むタスク（今日＋期限切れ）はありませんでした');
+      return;
+    }
+    const projectMap=await fetchTodoistProjectMap(creds.token);
+    let maxOrder=S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0);
+    let addedCount=0,retryCount=0;
+    const toClose=[];
+    for(const task of tasks){
+      const extId=makeTodoistExternalId(task);
+      if(hasTodoistExternalId(extId)){
+        retryCount++;
+        toClose.push({task,extId,isRetry:true});
+        continue;
+      }
+      const prjName=projectMap.get(String(task.project_id||''))||'';
+      let projectId='',modeId='';
+      if(prjName){
+        const low=prjName.toLowerCase();
+        const mp=S.projects.find(p=>String(p.name||'').trim().toLowerCase()===low);
+        if(mp)projectId=mp.id;
+        const mm=S.modes.find(m=>String(m.name||'').trim().toLowerCase()===low);
+        if(mm)modeId=mm.id;
+      }
+      S.inbox.push({
+        id:uid(),
+        name:String(task.content||'').trim()||'（無題のTodoistタスク）',
+        est:todoistDurationMinutes(task),
+        projectId,
+        modeId,
+        note:String(task.description||'').trim(),
+        keep:false,
+        order:++maxOrder,
+        extApp:'Todoist',
+        externalId:extId
+      });
+      addedCount++;
+      toClose.push({task,extId,isRetry:false});
+    }
+    if(addedCount>0){
+      await persistTccmDataBeforeTodoistClose();
+      renderRight();
+    }
+    let closedCount=0;
+    const closeFailed=[];
+    for(const entry of toClose){
+      try{
+        await closeTodoistTask(entry.task.id,creds.token);
+        closedCount++;
+      }catch(err){
+        closeFailed.push({
+          id:entry.task.id,
+          name:String(entry.task.content||''),
+          message:String(err&&err.message||err||'完了API失敗')
+        });
+      }
+    }
+    let msg='';
+    if(closeFailed.length===0){
+      if(addedCount>0&&retryCount===0){
+        msg=`Todoistから${addedCount}件を「やること」に取り込み、Todoist側を完了にしました`;
+      }else if(addedCount===0&&retryCount>0){
+        msg=`取込済みタスク${retryCount}件のTodoist側完了を再実行して完了にしました`;
+      }else{
+        msg=`Todoistから${addedCount}件を「やること」に取り込み、合計${closedCount}件（再試行${retryCount}件含む）のTodoist側を完了にしました`;
+      }
+      todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:0};
+    }else{
+      if(addedCount>0){
+        msg=`Todoistから${addedCount}件を「やること」に取り込みましたが、${closeFailed.length}件のTodoist側完了に失敗しました（再度「Todoist取込」を押すと重複せず完了だけ再試行します）`;
+      }else{
+        msg=`すでに「やること」に取込済みですが、${closeFailed.length}件のTodoist側完了に失敗しました（再度「Todoist取込」で再試行できます）`;
+      }
+      todoistDiag={status:'warn',message:msg,detail:closeFailed.map(f=>`${f.name||f.id}: ${f.message}`).join(' / '),testedAt:Date.now(),count:closeFailed.length};
+    }
+    todoistBusy=false;
+    render();
+    toast(msg);
+  }catch(e){
+    const msg='Todoist取込に失敗：'+String(e&&e.message||e);
+    todoistDiag={status:'error',message:msg,detail:String(e&&e.detail||''),testedAt:Date.now(),count:null};
+    todoistBusy=false;
+    renderRight();
+    toast(msg);
+  }
+}
+
 /* ---------- カレンダー (.ics) 予定の取り込み ---------- */
 let calEvs=[];
 function dayRange(date){const a=tsFor(date,pad(S.settings.dayStart)+':00');return[a,a+864e5];}
@@ -2212,6 +2497,7 @@ function bulkSheet(){openSheet(`<h3>やることを一括登録</h3>
 function fromInbox(id){const it=S.inbox.find(x=>x.id===id);if(!it)return null;const td=today(),d=dayW(td);
   const t={id:uid(),name:it.name,est:it.est,projectId:it.projectId,modeId:it.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:it.note||'',routineId:null,order:nextOrder(d)};
   if(it.extApp)t.extApp=it.extApp;
+  if(it.externalId)t.externalId=it.externalId;
   d.tasks.push(t);if(!it.keep)S.inbox=S.inbox.filter(x=>x!==it);return t;}
 function dropAt(d){const day=S.days[view],t=findTask(view,d.id);if(!day||!t)return;const full=sorted(day).filter(x=>!x.start&&x!==t);let idx,sec;
   if(d.k<d.rows.length){const before=findTask(view,d.rows[d.k].dataset.row);sec=before.section;idx=full.indexOf(before);
@@ -2401,10 +2687,63 @@ function gcalSettingHtml(){
       </div>
     </details>`;
 }
+function todoistDiagHtml(creds){
+  const at=todoistDiag.testedAt?hm(todoistDiag.testedAt):'';
+  if(todoistDiag.status==='ok'){
+    return `<div id="todoistDiag" class="diagbox ok">
+      <div class="diaghead">✓ ${esc(todoistDiag.message)}</div>
+      <div class="diagmeta">${at?'確認時刻：'+at+'　／　':''}右ペイン「やること」タブの「Todoist取込」ボタンからいつでも取り込めます。</div>
+    </div>`;
+  }
+  if(todoistDiag.status==='warn'){
+    return `<div id="todoistDiag" class="diagbox warn">
+      <div class="diaghead">⚠ ${esc(todoistDiag.message)}</div>
+      ${todoistDiag.detail?`<div class="diagdetail mono">${esc(todoistDiag.detail)}</div>`:''}
+      <div class="diagmeta">${at?'実行時刻：'+at:''}</div>
+    </div>`;
+  }
+  if(todoistDiag.status==='error'){
+    return `<div id="todoistDiag" class="diagbox err">
+      <div class="diaghead">✕ ${esc(todoistDiag.message)}</div>
+      ${todoistDiag.detail?`<div class="diagdetail mono">${esc(todoistDiag.detail)}</div>`:''}
+      <div class="diagmeta">${at?'確認時刻：'+at:''}</div>
+    </div>`;
+  }
+  if(creds.token){
+    return `<div id="todoistDiag" class="diagbox">
+      <div class="diaghead" style="color:var(--matsu)">API トークン設定済み（未テスト）</div>
+      <div class="diagmeta">「接続テスト」を押すと、疎通確認と現在の取込対象（今日＋期限切れ）件数を確認できます。</div>
+    </div>`;
+  }
+  return `<div id="todoistDiag" class="diagbox">
+    <div class="diaghead" style="color:var(--usu)">未設定</div>
+    <div class="diagmeta">Todoist の API トークンを入力して保存すると、右ペイン「やること」タブから今日＋期限切れのタスクを取り込めます。</div>
+  </div>`;
+}
+function todoistSettingHtml(){
+  const creds=loadTodoistCreds();
+  return `<h2 id="todoist-section">Todoist 連携（今日＋期限切れ取込）</h2>
+    <p class="hint">Todoist 公式 API v1 に直接接続し、「今日＋期限切れ」のタスクを右ペイン「やること」へ取り込み、TCCM 保存後に Todoist 側を自動で完了にします。API トークンはこのブラウザ専用領域（<code>tccm.v1.todoist</code>）に分離保存され、バックアップ JSON や自動同期ファイルには一切含まれません。</p>
+    <div class="f"><label>Todoist API トークン（${creds.token?'<span style="color:var(--matsu);font-weight:700">保存済み</span>':'未設定'}）</label>
+      <div class="row">
+        <input id="todoistToken" type="${todoistShowToken?'text':'password'}" autocomplete="off" spellcheck="false" value="${esc(creds.token)}" placeholder="Todoist の個人用 API トークンを貼り付け">
+        <button class="btn" style="flex:none" data-act="todoisttoggle">${todoistShowToken?'隠す':'表示'}</button>
+      </div>
+    </div>
+    <p class="hint">取得場所：Todoist の <strong>設定 → 連携機能 → 開発者 → API トークン</strong>。既存のトークンを変更すると上書き保存されます。</p>
+    <div class="btns">
+      <button class="btn pri" data-act="todoistsave">トークンを保存</button>
+      <button class="btn" data-act="todoisttest" ${todoistBusy?'disabled':''}>${todoistBusy?'接続テスト中…':'接続テスト'}</button>
+      <button class="btn" data-act="todoistimport" ${todoistBusy?'disabled':''}>${todoistBusy?'Todoist取込中…':'今すぐTodoist取込'}</button>
+      <button class="btn dan" data-act="todoistclear" ${creds.token?'':'disabled'}>トークンを削除</button>
+    </div>
+    ${todoistDiagHtml(creds)}`;
+}
 function renderSetting(){const st=S.settings;
   let h=`<div class="pad">
   <h2>ローカル JSON 自動同期</h2>${syncSettingHtml()}
   ${gcalSettingHtml()}
+  ${todoistSettingHtml()}
   <h2>1日の区切り</h2><div class="f"><select id="dayStart">${Array.from({length:24},(_,i)=>`<option value="${i}" ${i===st.dayStart?'selected':''}>${pad(i)}:00 に日付を切り替える</option>`).join('')}</select></div>
   <div class="f"><label class="chk"><input type="checkbox" id="optPrev" ${st.startFromPrev?'checked':''}>▶ で開始するとき、前のタスクの終了時刻を開始時刻にする</label></div>
   <p class="hint">オフのときも、開始後に上部の黒いバーから前タスクの終了時刻に合わせられます。</p>
@@ -2995,6 +3334,35 @@ const A={
   const tok=$('gcalToken')?$('gcalToken').value:loadGCalCreds().token;
   copy(buildGasCode(tok));
  },
+ todoistsave(){
+  const saved=readAndSaveTodoistInput();
+  if(!saved.token){
+    todoistDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+    renderRight();
+    toast('Todoist API トークンをクリアしました');
+    return;
+  }
+  todoistDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+  renderRight();
+  toast('Todoist API トークンを保存しました（バックアップ JSON には含まれません）');
+ },
+ todoisttoggle(){
+  const cur=$('todoistToken')?$('todoistToken').value:loadTodoistCreds().token;
+  todoistShowToken=!todoistShowToken;
+  renderRight();
+  const el=$('todoistToken');
+  if(el)el.value=cur;
+ },
+ todoistclear(){
+  ask('保存済みの Todoist API トークンを削除しますか？',()=>{
+    clearTodoistCreds();
+    todoistDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+    renderRight();
+    toast('Todoist API トークンを削除しました');
+  });
+ },
+ todoisttest(){testTodoistConnection();},
+ todoistimport(){importTodoistTasks();},
  icsimport(){$('icsfile').value='';$('icsfile').click();},
  calsave(){const pick=[...$('sheet').querySelectorAll('[data-ce]')].filter(x=>x.checked).map(x=>calEvs[+x.dataset.ce]);if(!pick.length){toast('予定が選ばれていません');return;}
   const day=dayW(view);if(!day.cal)day.cal=[];
@@ -3021,7 +3389,9 @@ const A={
  imv(d){const cur=S.inbox.find(x=>x.id===$('f_id').value);if(!cur)return;const l=inboxSorted(!!cur.keep),i=l.findIndex(x=>x.id===cur.id),j=i+ +d.d;if(i<0||j<0||j>=l.length)return;const x=l[i];l[i]=l[j];l[j]=x;l.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
  idel(){const id=$('f_id').value;ask('この「やること」を削除しますか？',()=>{S.inbox=S.inbox.filter(x=>x.id!==id);save();closeSheet();render();});},
  toinbox(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);
-  S.inbox.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',note:t.note||'',keep:false,order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1});save();closeSheet();render();toast('やることへ戻しました');},
+  const ib={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',note:t.note||'',keep:false,order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1};
+  if(t.extApp)ib.extApp=t.extApp;if(t.externalId)ib.externalId=t.externalId;
+  S.inbox.push(ib);save();closeSheet();render();toast('やることへ戻しました');},
  fsec(d){ui.sec=d.s;saveUi();render();},
  fold(d){const f=new Set(ui.fold||[]);f.has(d.s)?f.delete(d.s):f.add(d.s);ui.fold=[...f];saveUi();const y=$('pane-left').scrollTop;renderToday();$('pane-left').scrollTop=y;},
  foldall(){ui.fold=(ui.fold||[]).length?[]:secs().map(x=>x.id);saveUi();renderToday();},
