@@ -477,6 +477,7 @@ const KEY='tccm.v1';
 const GCAL_KEY='tccm.v1.gcal';
 const TODOIST_KEY='tccm.v1.todoist';
 const TODOIST_API_BASE='https://api.todoist.com/api/v1';
+const TODOIST_PROJECT_NAME='Fatima';
 const VER='1.0 (流帖 v1.13 ベース)';
 const PAL=['#3a5a78','#5d7a4a','#c8402f','#8a6d3b','#6b5b95','#2f7f7a'];
 const $=id=>document.getElementById(id);
@@ -1720,7 +1721,7 @@ function applyManualGCalJson(rawText){
   toast('calendars 配列が見つかりませんでした');
 }
 
-/* ---------- Todoist 連携（Unified API v1・今日＋期限切れ取込） ---------- */
+/* ---------- Todoist 連携（Unified API v1・プロジェクト「Fatima」の今日＋期限切れ取込） ---------- */
 let todoistBusy=false;
 let todoistShowToken=false;
 let todoistDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
@@ -1820,13 +1821,25 @@ async function fetchTodoistTodayAndOverdue(token){
 }
 async function fetchTodoistProjectMap(token){
   const map=new Map();
-  try{
-    const list=await todoistPaginate('/projects?limit=200',token);
-    for(const p of list){
-      if(p&&p.id!=null&&p.name)map.set(String(p.id),String(p.name).trim());
-    }
-  }catch(e){}
+  const list=await todoistPaginate('/projects?limit=200',token);
+  for(const p of list){
+    if(p&&p.id!=null&&p.name)map.set(String(p.id),String(p.name).trim());
+  }
   return map;
+}
+/* targets：名前が完全一致するプロジェクトの今日＋期限切れ（子プロジェクトは含めない）。
+   retries：ほかのプロジェクトのうち、以前に取込済みで Todoist 側の完了だけが残っているもの（新規取込はしない） */
+async function fetchTodoistImportTargets(token){
+  const projectMap=await fetchTodoistProjectMap(token);
+  const ids=new Set([...projectMap].filter(([,name])=>name===TODOIST_PROJECT_NAME).map(([id])=>id));
+  if(!ids.size)throw new Error(`Todoist にプロジェクト「${TODOIST_PROJECT_NAME}」が見つからないため、何も取り込みません（Todoist 側のプロジェクト名を確認してください）`);
+  const due=await fetchTodoistTodayAndOverdue(token);
+  const inProject=task=>ids.has(String(task.project_id||''));
+  return{
+    projectMap,
+    targets:due.filter(inProject),
+    retries:due.filter(task=>!inProject(task)&&hasTodoistExternalId(makeTodoistExternalId(task)))
+  };
 }
 function todoistDurationMinutes(task){
   const d=task&&task.duration;
@@ -1887,9 +1900,9 @@ async function testTodoistConnection(){
   }
   todoistBusy=true;renderRight();
   try{
-    const tasks=await fetchTodoistTodayAndOverdue(creds.token);
-    const msg=`接続成功：取込対象（今日＋期限切れ）は ${tasks.length}件です`;
-    todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:tasks.length};
+    const {targets}=await fetchTodoistImportTargets(creds.token);
+    const msg=`接続成功：取込対象（「${TODOIST_PROJECT_NAME}」の今日＋期限切れ）は ${targets.length}件です`;
+    todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:targets.length};
     todoistBusy=false;
     renderRight();
     toast(msg);
@@ -1912,15 +1925,16 @@ async function importTodoistTasks(){
   todoistBusy=true;
   renderRight();
   try{
-    const tasks=await fetchTodoistTodayAndOverdue(creds.token);
+    const {projectMap,targets,retries}=await fetchTodoistImportTargets(creds.token);
+    const tasks=[...targets,...retries];
     if(!tasks.length){
-      todoistDiag={status:'ok',message:'取り込むタスク（今日＋期限切れ）はありませんでした',detail:'',testedAt:Date.now(),count:0};
+      const msg=`取り込むタスク（「${TODOIST_PROJECT_NAME}」の今日＋期限切れ）はありませんでした`;
+      todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:0};
       todoistBusy=false;
       renderRight();
-      toast('取り込むタスク（今日＋期限切れ）はありませんでした');
+      toast(msg);
       return;
     }
-    const projectMap=await fetchTodoistProjectMap(creds.token);
     let maxOrder=S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0);
     let addedCount=0,retryCount=0;
     const toClose=[];
@@ -2712,18 +2726,18 @@ function todoistDiagHtml(creds){
   if(creds.token){
     return `<div id="todoistDiag" class="diagbox">
       <div class="diaghead" style="color:var(--matsu)">API トークン設定済み（未テスト）</div>
-      <div class="diagmeta">「接続テスト」を押すと、疎通確認と現在の取込対象（今日＋期限切れ）件数を確認できます。</div>
+      <div class="diagmeta">「接続テスト」を押すと、疎通確認と現在の取込対象（プロジェクト「${TODOIST_PROJECT_NAME}」の今日＋期限切れ）件数を確認できます。</div>
     </div>`;
   }
   return `<div id="todoistDiag" class="diagbox">
     <div class="diaghead" style="color:var(--usu)">未設定</div>
-    <div class="diagmeta">Todoist の API トークンを入力して保存すると、右ペイン「やること」タブから今日＋期限切れのタスクを取り込めます。</div>
+    <div class="diagmeta">Todoist の API トークンを入力して保存すると、右ペイン「やること」タブからプロジェクト「${TODOIST_PROJECT_NAME}」の今日＋期限切れのタスクを取り込めます。</div>
   </div>`;
 }
 function todoistSettingHtml(){
   const creds=loadTodoistCreds();
-  return `<h2 id="todoist-section">Todoist 連携（今日＋期限切れ取込）</h2>
-    <p class="hint">Todoist 公式 API v1 に直接接続し、「今日＋期限切れ」のタスクを右ペイン「やること」へ取り込み、TCCM 保存後に Todoist 側を自動で完了にします。API トークンはこのブラウザ専用領域（<code>tccm.v1.todoist</code>）に分離保存され、バックアップ JSON や自動同期ファイルには一切含まれません。</p>
+  return `<h2 id="todoist-section">Todoist 連携（「${TODOIST_PROJECT_NAME}」の今日＋期限切れ取込）</h2>
+    <p class="hint">Todoist 公式 API v1 に直接接続し、プロジェクト「${TODOIST_PROJECT_NAME}」（名前の完全一致・子プロジェクトは除く）の「今日＋期限切れ」のタスクだけを右ペイン「やること」へ取り込み、TCCM 保存後に Todoist 側を自動で完了にします。ほかのプロジェクトのタスクは取り込みません。API トークンはこのブラウザ専用領域（<code>tccm.v1.todoist</code>）に分離保存され、バックアップ JSON や自動同期ファイルには一切含まれません。</p>
     <div class="f"><label>Todoist API トークン（${creds.token?'<span style="color:var(--matsu);font-weight:700">保存済み</span>':'未設定'}）</label>
       <div class="row">
         <input id="todoistToken" type="${todoistShowToken?'text':'password'}" autocomplete="off" spellcheck="false" value="${esc(creds.token)}" placeholder="Todoist の個人用 API トークンを貼り付け">
