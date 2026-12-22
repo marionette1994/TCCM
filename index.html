@@ -124,6 +124,11 @@ body.clip .runbar button{padding:6px 8px}
 .pj{display:inline-block;padding:0 6px;border-radius:2px;color:#fff;font-size:10px;background:var(--c,var(--ai));font-family:sans-serif}
 .md{display:inline-block;padding:0 5px;border-radius:9px;border:1px solid var(--c,var(--usu));color:var(--c,var(--usu));font-size:10px;font-family:sans-serif;line-height:1.5}
 .extb{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid var(--ai);background:rgba(58,90,120,.08);color:var(--ai);font-size:10px;font-family:sans-serif;line-height:1.5}
+.ghlbl{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:9px;border:1px solid var(--line);background:var(--paper);color:var(--sumi);font-size:10px;font-family:sans-serif;line-height:1.5}
+.ghlbl i{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.rep-fbar{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.rep-fbar .chips{margin-top:0}
+.rep-search{padding:6px 10px;font-size:13px;height:32px;background:var(--paper)}
 .task .tt{flex:none;text-align:right;font-size:11px;color:var(--usu)}
 .task .tt b{font-size:16px;color:var(--sumi)}
 .task .tt b.over{color:var(--shu)}
@@ -482,6 +487,9 @@ const GCAL_KEY='tccm.v1.gcal';
 const TODOIST_KEY='tccm.v1.todoist';
 const TODOIST_API_BASE='https://api.todoist.com/api/v1';
 const TODOIST_PROJECT_NAME='Fatima';
+const GITHUB_KEY='tccm.v1.github';
+const GITHUB_API_BASE='https://api.github.com';
+const GITHUB_DEFAULT_REPO='marionette1994/WIP';
 const VER='1.0 (流帖 v1.13 ベース)';
 const PAL=['#3a5a78','#5d7a4a','#c8402f','#8a6d3b','#6b5b95','#2f7f7a'];
 const $=id=>document.getElementById(id);
@@ -827,7 +835,9 @@ function finishRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();const m
 function finishEst(id){const t=pickRun(id);if(!t)return;const e=Math.min(Date.now(),t.start+(t.est||0)*60000);t.end=Math.max(t.start,e);const moved=syncSectionByStart(t);S.runs=S.runs.filter(x=>x.id!==t.id);save();render();toast('見積通りに完了　'+hm(t.start)+'–'+hm(t.end)+'（'+dur(act(t))+'）'+(moved?'（'+moved.name+'へ移動）':''));}
 function pauseRun(id){const t=pickRun(id);if(!t)return;t.end=Date.now();syncSectionByStart(t);S.runs=S.runs.filter(x=>x.id!==t.id);
   const d=dayW(today());const minO=d.tasks.reduce((m,x)=>Math.min(m,x.order||0),0);
-  d.tasks.push({id:uid(),name:t.name,est:Math.max(1,(t.est||0)-act(t)),projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:t.note||'',routineId:null,order:minO-1});
+  const nt={id:uid(),name:t.name,est:Math.max(1,(t.est||0)-act(t)),projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:t.note||'',routineId:null,order:minO-1};
+  if(t.extApp)nt.extApp=t.extApp;if(t.ghUrl)nt.ghUrl=t.ghUrl;if(t.ghNumber!=null)nt.ghNumber=t.ghNumber;if(t.ghRepo)nt.ghRepo=t.ghRepo;
+  d.tasks.push(nt);
   save();render();toast('中断しました（残りを未着手に戻しました）');}
 function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(t=>!t.start);const i=list.findIndex(t=>t.id===id);if(i<0)return;const t=list[i],n=list[i+dir];const ss=secs(),si=secIdx(t.section);
   if(n&&n.section===t.section){const o=t.order;t.order=n.order;n.order=o;if(t.order===n.order)t.order+=dir;}
@@ -838,11 +848,13 @@ function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(
 let tab='today',rtab='inbox',view=today(),range='7';
 let dashMode=false;
 const dash={preset:'7d',from:'',to:'',prj:'',sec:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
-let sortMode=false,rsortMode=false,drag=null;
-let ui={sec:'',hideDone:false,rtab:'inbox',secMode:'day'};
+let sortMode=false,rsortMode=false,drag=null,repQuery='';
+let ui={sec:'',hideDone:false,rtab:'inbox',secMode:'day',repFilter:'all',repLabel:''};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
 if(['inbox','repeat','section','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
 if(ui.secMode!=='day'&&ui.secMode!=='routine')ui.secMode='day';
+if(!['all','regular','issue'].includes(ui.repFilter))ui.repFilter='all';
+if(typeof ui.repLabel!=='string')ui.repLabel='';
 const saveUi=()=>{try{localStorage.setItem(KEY+'.ui',JSON.stringify(ui));}catch(e){}};
 const activeRight=()=>isWide()?rtab:(tab==='today'?'':tab);
 
@@ -968,14 +980,97 @@ function renderInbox(){const list=inboxSorted(false);
      <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}</div></div>
      <div class="tt num"><b>${t.est||0}</b>分</div></div>`;}
   $('rbody').innerHTML=h;}
-function renderRepeat(){const list=inboxSorted(true);
-  let h=`<div class="pad" style="padding-bottom:0"><h2>くり返し${list.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${list.length}件</span>`:''}</h2><p class="hint">1日に何度も行うタスクの置き場です。▶ で今日に追加してすぐ開始、＋今日 で未着手のまま今日のリストに追加できます。</p><div class="btns" style="margin-bottom:0"><button class="btn pri" data-act="repadd">＋ くり返しタスクを追加</button></div></div>`;
-  if(!list.length)h+='<div class="empty">まだありません。<br>「Fatima確認対応」「メールチェック」など<br>1日に何度も行うタスクを登録できます。</div>';
-  for(const t of list){const p=proj(t.projectId),mo=mode(t.modeId);
+function isGithubIssueItem(x){
+  return !!(x&&(x.ghKey||x.ghNumber!=null||String(x.externalId||'').startsWith('gh:')));
+}
+function repeatFilteredItems(allList){
+  const rf=ui.repFilter||'all';
+  let list=rf==='regular'?allList.filter(x=>!isGithubIssueItem(x))
+    :rf==='issue'?allList.filter(x=>isGithubIssueItem(x))
+    :allList;
+  if(rf!=='regular'&&ui.repLabel){
+    list=list.filter(x=>isGithubIssueItem(x)&&Array.isArray(x.ghLabels)&&x.ghLabels.some(lb=>(lb&&lb.name||lb)===ui.repLabel));
+  }
+  const q=String(repQuery||'').trim().toLowerCase();
+  if(q){
+    const terms=q.split(/\s+/).filter(Boolean);
+    list=list.filter(x=>{
+      const p=proj(x.projectId),mo=mode(x.modeId);
+      const lbs=Array.isArray(x.ghLabels)?x.ghLabels.map(lb=>lb&&lb.name||lb).join(' '):'';
+      const hay=[x.name,x.note||'',p?p.name:'',mo?mo.name:'',x.extApp||'',x.ghMilestone||'',lbs].join(' ').toLowerCase();
+      return terms.every(kw=>hay.includes(kw));
+    });
+  }
+  return list;
+}
+function buildRepeatListHtml(){
+  const allList=inboxSorted(true);
+  if(!allList.length){
+    return '<div class="empty">まだありません。<br>「＋ くり返しタスクを追加」から定型タスクを登録するか、<br>「ISSUE同期」から当月マイルストーンの GitHub ISSUE を取り込めます。</div>';
+  }
+  const list=repeatFilteredItems(allList);
+  if(!list.length){
+    return '<div class="empty">絞り込み条件に一致する項目がありません。</div>';
+  }
+  let h='';
+  for(const t of list){
+    const p=proj(t.projectId),mo=mode(t.modeId);
+    const isGh=isGithubIssueItem(t);
+    const ghLbs=(isGh&&Array.isArray(t.ghLabels))?t.ghLabels.map(lb=>{
+      const nm=typeof lb==='string'?lb:String(lb&&lb.name||'');
+      const col=typeof lb==='object'&&lb&&lb.color?String(lb.color):'#7a756b';
+      return nm?`<span class="ghlbl"><i style="background:${esc(col)}"></i>${esc(nm)}</span>`:'';
+    }).join(''):'';
     h+=`<div class="task todo"><button class="go" data-act="istart" data-id="${t.id}" title="今日へ追加してすぐ開始">▶</button><div class="tb" data-act="iedit" data-id="${t.id}"><div class="tn">${esc(t.name)}</div>
-     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}</div></div>
-     <div class="tt num"><b>${t.est||0}</b>分</div><button class="qadd" data-act="itodayrow" data-id="${t.id}" title="実行中タスクを止めずに今日のリストへ追加">＋今日</button></div>`;}
-  $('rbody').innerHTML=h;}
+     <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}${t.ghMilestone?`<span class="num">${esc(t.ghMilestone)}</span>`:''}${ghLbs}</div></div>
+     <div class="tt num"><b>${t.est||0}</b>分</div><button class="qadd" data-act="itodayrow" data-id="${t.id}" title="実行中タスクを止めずに今日のリストへ追加">＋今日</button></div>`;
+  }
+  return h;
+}
+function renderRepeatListOnly(){
+  const el=$('repList');
+  if(el)el.innerHTML=buildRepeatListHtml();
+}
+function renderRepeat(){
+  const allList=inboxSorted(true);
+  const regList=allList.filter(x=>!isGithubIssueItem(x));
+  const ghList=allList.filter(x=>isGithubIssueItem(x));
+  const labelMap=new Map();
+  for(const x of ghList){
+    if(!Array.isArray(x.ghLabels))continue;
+    for(const lb of x.ghLabels){
+      const nm=typeof lb==='string'?lb:String(lb&&lb.name||'');
+      if(!nm)continue;
+      const col=typeof lb==='object'&&lb&&lb.color?String(lb.color):'#7a756b';
+      const cur=labelMap.get(nm)||{name:nm,color:col,cnt:0};
+      cur.cnt++;
+      labelMap.set(nm,cur);
+    }
+  }
+  if(ui.repLabel&&!labelMap.has(ui.repLabel)){ui.repLabel='';saveUi();}
+  const curYm=currentGithubTargetMonth();
+  const rf=ui.repFilter||'all';
+  const labels=[...labelMap.values()];
+  let h=`<div class="pad" style="padding-bottom:8px">
+    <h2>くり返し${allList.length?` <span class="num" style="font-size:12px;color:var(--usu);font-weight:400">${allList.length}件</span>`:''}</h2>
+    <p class="hint">1日に何度も行うタスクや当月 ISSUE の置き場です。▶ で今日に追加してすぐ開始、＋今日 で未着手のまま今日のリストに追加できます。</p>
+    <div class="btns" style="margin-bottom:0">
+      <button class="btn pri" data-act="repadd">＋ くり返しタスクを追加</button>
+      <button class="btn" id="ghSyncBtn" data-act="ghsync" ${githubBusy?'disabled':''}>${githubBusy?'ISSUE同期中…':`ISSUE同期（${curYm.month}月）`}</button>
+    </div>
+    <div class="rep-fbar">
+      <div class="chips">
+        <button data-act="repfilter" data-f="all" class="${rf==='all'&&!ui.repLabel?'on':''}">すべて ${allList.length}</button>
+        <button data-act="repfilter" data-f="regular" class="${rf==='regular'?'on':''}">定型 ${regList.length}</button>
+        <button data-act="repfilter" data-f="issue" class="${rf==='issue'?'on':''}">ISSUE ${ghList.length}</button>
+      </div>
+      ${rf!=='regular'&&labels.length?`<div class="chips">${labels.map(lb=>`<button data-act="replabel" data-l="${esc(lb.name)}" class="${ui.repLabel===lb.name?'on':''}" style="display:inline-flex;align-items:center;gap:5px"><i class="dot" style="width:8px;height:8px;background:${esc(lb.color)}"></i>${esc(lb.name)} <span class="num" style="opacity:.75">${lb.cnt}</span></button>`).join('')}</div>`:''}
+      ${allList.length>=6||repQuery?`<input type="search" id="repQuery" class="rep-search" value="${esc(repQuery)}" placeholder="タスク名・#番号・ラベルで絞り込み…" aria-label="くり返し検索">`:''}
+    </div>
+  </div>
+  <div id="repList">${buildRepeatListHtml()}</div>`;
+  $('rbody').innerHTML=h;
+}
 
 function renderSection(){
   const m=ui.secMode==='routine'?'routine':'day';
@@ -1078,11 +1173,14 @@ function renderSection(){
   $('rbody').innerHTML=h;
 }
 function inboxSheet(id,defKeep){const t=id?S.inbox.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',note:'',keep:!!defKeep};if(!t)return;
-  const title=id?(t.keep?'くり返しタスクの編集':'やることの編集'):(defKeep?'くり返しタスクを追加':'やることを追加');
-  openSheet(`<h3>${title}</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
+  const isGh=isGithubIssueItem(t);
+  const title=id?(isGh?`ISSUE タスクの編集${t.ghNumber!=null?'（#'+t.ghNumber+'）':''}`:(t.keep?'くり返しタスクの編集':'やることの編集')):(defKeep?'くり返しタスクを追加':'やることを追加');
+  const ghBar=(isGh&&t.ghUrl)?`<div class="btns" style="margin:-4px 0 10px;align-items:center"><a class="btn sm" href="${esc(t.ghUrl)}" target="_blank" rel="noopener">GitHub で ${t.ghNumber!=null?'#'+esc(t.ghNumber):'ISSUE'} を開く ↗</a>${t.ghMilestone?`<span class="hint" style="margin:0">マイルストーン：${esc(t.ghMilestone)}</span>`:''}</div>`:'';
+  openSheet(`<h3>${esc(title)}</h3>${ghBar}<input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}" enterkeyhint="done"></div>${estField(t.est||0)}
   <div class="row"><div class="f"><label>プロジェクト</label><select id="f_prj">${prjOpts(t.projectId)}</select></div><div class="f"><label>モード</label><select id="f_mode">${modeOpts(t.modeId)}</select></div></div>
   <div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div>
-  <div class="f"><label class="chk"><input type="checkbox" id="f_keep" ${t.keep?'checked':''}>開始してもリストに残す（くり返し使う）</label></div>
+  <div class="f"><label class="chk"><input type="checkbox" id="f_keep" ${(t.keep||isGh)?'checked':''} ${isGh?'disabled':''}>開始してもリストに残す（くり返し使う）</label></div>
+  ${isGh?'<p class="hint" style="margin-top:-6px">※ 見積時間・プロジェクト・モード・メモの変更は、次回の ISSUE 同期後も維持されます。</p>':''}
   <div class="btns"><button class="btn pri" data-act="isave">${id?'保存':'追加'}</button><button class="btn" data-act="close">閉じる</button></div>
   ${id?'<div class="btns"><button class="btn" data-act="itoday">今日のリストへ</button><button class="btn" data-act="imv" data-d="-1">↑ 上へ</button><button class="btn" data-act="imv" data-d="1">↓ 下へ</button><button class="btn dan" data-act="idel">削除</button></div>':''}`);
   if(!id)setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
@@ -2105,6 +2203,344 @@ async function importTodoistTasks(){
   }
 }
 
+/* ---------- GitHub ISSUE 連携（WIP リポジトリ・当月マイルストーン同期） ---------- */
+let githubBusy=false;
+let githubShowToken=false;
+let githubDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+
+function normalizeGithubRepo(raw){
+  let s=String(raw==null?'':raw).trim();
+  if(!s)return GITHUB_DEFAULT_REPO;
+  s=s.replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/i,'').replace(/^\/+|\/+$/g,'');
+  const parts=s.split('/').filter(Boolean);
+  if(parts.length>=2)return parts[0]+'/'+parts[1];
+  return s;
+}
+function isValidGithubRepo(repo){
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(repo||''));
+}
+function getGithubRepoSetting(){
+  return normalizeGithubRepo(S.settings.ghRepo||GITHUB_DEFAULT_REPO);
+}
+function loadGithubCreds(){
+  try{
+    const j=JSON.parse(localStorage.getItem(GITHUB_KEY)||'{}');
+    return{token:String(j&&j.token||'').trim()};
+  }catch(e){
+    return{token:''};
+  }
+}
+function saveGithubCreds(rawToken){
+  const token=String(rawToken||'').trim();
+  try{
+    if(token)localStorage.setItem(GITHUB_KEY,JSON.stringify({token}));
+    else localStorage.removeItem(GITHUB_KEY);
+  }catch(e){}
+  return{token};
+}
+function clearGithubCreds(){
+  try{localStorage.removeItem(GITHUB_KEY);}catch(e){}
+  githubShowToken=false;
+}
+function readAndSaveGithubInputs(){
+  const repoEl=$('ghRepo');
+  if(repoEl){
+    const normRepo=normalizeGithubRepo(repoEl.value);
+    repoEl.value=normRepo;
+    if(S.settings.ghRepo!==normRepo){
+      S.settings.ghRepo=normRepo;
+      save();
+    }
+  }
+  const tokEl=$('ghToken');
+  const creds=tokEl?saveGithubCreds(tokEl.value):loadGithubCreds();
+  return{repo:getGithubRepoSetting(),token:creds.token};
+}
+function currentGithubTargetMonth(){
+  const td=today();
+  const [y,m]=td.split('-').map(Number);
+  return{year:y,month:m,ym:y*100+m,label:`${y}年${m}月`};
+}
+function parseMilestoneYearMonth(ms){
+  if(!ms||typeof ms!=='object')return null;
+  const title=String(ms.title||'').trim();
+  let m=title.match(/(\d{4})\s*年\s*(\d{1,2})\s*月/);
+  if(!m)m=title.match(/(?:^|\D)(\d{4})[\/\-._](\d{1,2})(?:$|\D)/);
+  if(m){
+    const y=+m[1],mo=+m[2];
+    if(y>=2000&&mo>=1&&mo<=12)return y*100+mo;
+  }
+  const due=String(ms.due_on||'').trim();
+  const dm=due.match(/^(\d{4})-(\d{2})/);
+  if(dm){
+    const y=+dm[1],mo=+dm[2];
+    if(y>=2000&&mo>=1&&mo<=12)return y*100+mo;
+  }
+  return null;
+}
+function normalizeGithubLabels(rawLabels){
+  if(!Array.isArray(rawLabels))return[];
+  const out=[];
+  for(const lb of rawLabels){
+    const name=typeof lb==='string'?lb.trim():String(lb&&lb.name||'').trim();
+    if(!name)continue;
+    let color=typeof lb==='object'&&lb&&lb.color?String(lb.color).trim():'7a756b';
+    if(color&&!color.startsWith('#'))color='#'+color;
+    out.push({name,color:color||'#7a756b'});
+  }
+  return out;
+}
+function matchGithubLabelsToProjectAndMode(labelObjs){
+  const names=(labelObjs||[]).map(x=>typeof x==='string'?x:String(x&&x.name||'')).filter(Boolean);
+  const colorSet=new Set(['縹色','山吹色','茜色']);
+  const spanSet=new Set(['ShortSpanProject','MidSpanProject','LongSpanProject','LifeSpanProject','親タスク']);
+  const specific=names.filter(n=>!colorSet.has(n)&&!spanSet.has(n));
+  const colors=names.filter(n=>colorSet.has(n));
+  const others=names.filter(n=>!specific.includes(n)&&!colors.includes(n));
+  const ordered=[...specific,...colors,...others];
+  let projectId='',modeId='';
+  for(const name of ordered){
+    const low=name.trim().toLowerCase();
+    if(!low)continue;
+    if(!projectId){
+      const mp=S.projects.find(p=>String(p.name||'').trim().toLowerCase()===low);
+      if(mp)projectId=mp.id;
+    }
+    if(!modeId){
+      const mm=S.modes.find(m=>String(m.name||'').trim().toLowerCase()===low);
+      if(mm)modeId=mm.id;
+    }
+  }
+  return{projectId,modeId};
+}
+async function githubRequest(path,token,repoForMsg){
+  const headers={
+    'Accept':'application/vnd.github+json',
+    'X-GitHub-Api-Version':'2022-11-28'
+  };
+  if(token)headers['Authorization']='Bearer '+token;
+  let res;
+  try{
+    res=await fetch(GITHUB_API_BASE+path,{
+      method:'GET',
+      cache:'no-store',
+      headers
+    });
+  }catch(e){
+    const err=new Error('GitHub API への接続に失敗しました（ネットワーク状態を確認してください）');
+    err.status=0;
+    throw err;
+  }
+  if(!res.ok){
+    let detail='';
+    try{
+      const raw=(await res.text()||'').trim();
+      try{const j=JSON.parse(raw);detail=String(j&&j.message||raw).slice(0,200);}
+      catch(x){detail=raw.slice(0,200);}
+    }catch(e){}
+    let msg='GitHub API エラー（HTTP '+res.status+'）';
+    if(res.status===401){
+      msg='GitHub トークンが無効または期限切れです（HTTP 401）。Personal Access Token を確認してください。';
+    }else if(res.status===403){
+      if(res.headers&&res.headers.get('x-ratelimit-remaining')==='0'){
+        msg='GitHub API のリクエスト制限に達しました（HTTP 403 Rate Limit）。トークンを設定するか少し待って再試行してください。';
+      }else{
+        msg=`リポジトリ「${repoForMsg||''}」へのアクセス権限がありません（HTTP 403）。トークンの対象リポジトリと Issues: Read-only 権限を確認してください。`;
+      }
+    }else if(res.status===404){
+      msg=`リポジトリ「${repoForMsg||''}」が見つからないか、アクセス権限がありません（プライベートリポジトリの場合は対象リポジトリの Issues: Read-only 権限を持つトークンが必要です）。`;
+    }
+    const err=new Error(msg);
+    err.status=res.status;
+    err.detail=detail;
+    throw err;
+  }
+  const txt=await res.text();
+  if(!txt||!txt.trim())return[];
+  try{return JSON.parse(txt);}
+  catch(e){
+    const err=new Error('GitHub API の応答 JSON を解析できませんでした');
+    err.status=res.status;
+    throw err;
+  }
+}
+async function fetchGithubTargetIssues(repo,token){
+  if(!isValidGithubRepo(repo)){
+    throw new Error('リポジトリ名は「owner/repo」形式（例：marionette1994/WIP）で指定してください');
+  }
+  const [owner,repoName]=repo.split('/');
+  const allOpen=[];
+  for(let page=1;page<=20;page++){
+    const path=`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/issues?state=open&per_page=100&page=${page}`;
+    const chunk=await githubRequest(path,token,repo);
+    if(!Array.isArray(chunk)||!chunk.length)break;
+    for(const it of chunk){
+      if(it&&!it.pull_request)allOpen.push(it);
+    }
+    if(chunk.length<100)break;
+  }
+  const cur=currentGithubTargetMonth();
+  const incOverdue=!!S.settings.ghIncludeOverdue;
+  const excParent=S.settings.ghExcludeParent!==false;
+  const matched=allOpen.filter(issue=>{
+    const labels=normalizeGithubLabels(issue.labels);
+    if(excParent&&labels.some(l=>l.name==='親タスク'))return false;
+    const msYm=parseMilestoneYearMonth(issue.milestone);
+    if(msYm==null)return false;
+    return incOverdue?(msYm<=cur.ym):(msYm===cur.ym);
+  });
+  return{cur,allOpenCount:allOpen.length,targets:matched};
+}
+function goToGithubSetting(){
+  if(isWide()){rtab='setting';ui.rtab='setting';saveUi();renderRTabs();renderRight();}
+  else{tab='setting';rtab='setting';render();}
+  setTimeout(()=>{
+    const el=$('github-section');
+    if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+    const inp=$('ghToken');
+    if(inp)inp.focus();
+  },50);
+}
+async function testGithubConnection(){
+  if(githubBusy)return;
+  const {repo,token}=readAndSaveGithubInputs();
+  if(!isValidGithubRepo(repo)){
+    const msg='リポジトリ名は「owner/repo」形式（例：marionette1994/WIP）で入力してください';
+    githubDiag={status:'error',message:msg,detail:'',testedAt:Date.now(),count:null};
+    renderRight();
+    toast(msg);
+    return;
+  }
+  if(!token){
+    const msg='GitHub の Personal Access Token を入力してください（プライベートリポジトリの取得に必要です）';
+    githubDiag={status:'error',message:msg,detail:'',testedAt:Date.now(),count:null};
+    renderRight();
+    toast(msg);
+    return;
+  }
+  githubBusy=true;renderRight();
+  try{
+    const {cur,allOpenCount,targets}=await fetchGithubTargetIssues(repo,token);
+    const scopeLabel=S.settings.ghIncludeOverdue?`${cur.label}＋過去月未完了`:`${cur.label}`;
+    const msg=`接続成功：「${repo}」の対象マイルストーン（${scopeLabel}）は ${targets.length}件です（Open 全${allOpenCount}件）`;
+    githubDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:targets.length};
+    githubBusy=false;
+    renderRight();
+    toast(msg);
+  }catch(e){
+    const msg=String(e&&e.message||e||'GitHub 接続テストに失敗しました');
+    githubDiag={status:'error',message:msg,detail:String(e&&e.detail||''),testedAt:Date.now(),count:null};
+    githubBusy=false;
+    renderRight();
+    toast('GitHub 接続テスト失敗：'+msg);
+  }
+}
+async function syncGithubIssues(){
+  if(githubBusy)return;
+  const {repo,token}=($('ghToken')||$('ghRepo'))?readAndSaveGithubInputs():{repo:getGithubRepoSetting(),token:loadGithubCreds().token};
+  if(!token){
+    toast('先に設定から GitHub の Personal Access Token を登録してください');
+    goToGithubSetting();
+    return;
+  }
+  githubBusy=true;
+  renderRight();
+  try{
+    const {cur,targets}=await fetchGithubTargetIssues(repo,token);
+    const repoLow=repo.toLowerCase();
+    const keyPrefix=`gh:${repoLow}#`;
+    const activeKeys=new Set();
+    let maxOrder=S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0);
+    let added=0,updated=0,removed=0;
+
+    // 新規・更新（番号の小さい順またはAPI順を保ちつつ既存順序は維持）
+    const orderedTargets=targets.slice().sort((a,b)=>(b.number||0)-(a.number||0));
+    for(const issue of orderedTargets){
+      const num=Number(issue.number);
+      if(!Number.isFinite(num))continue;
+      const ghKey=`${keyPrefix}${num}`;
+      activeKeys.add(ghKey);
+      const rawTitle=String(issue.title||'').trim()||'（無題のISSUE）';
+      const fullName=`#${num} ${rawTitle}`;
+      const ghUrl=String(issue.html_url||`https://github.com/${repo}/issues/${num}`);
+      const ghMilestone=issue.milestone&&issue.milestone.title?String(issue.milestone.title).trim():'';
+      const ghLabels=normalizeGithubLabels(issue.labels);
+      const matched=matchGithubLabelsToProjectAndMode(ghLabels);
+
+      const ex=S.inbox.find(x=>isGithubIssueItem(x)&&(x.ghKey===ghKey||(String(x.ghRepo||'').toLowerCase()===repoLow&&Number(x.ghNumber)===num)));
+      if(ex){
+        let ch=false;
+        if(!ex.name||!ex.ghTitle||ex.ghTitle!==rawTitle){
+          if(ex.name!==fullName){ex.name=fullName;ch=true;}
+          if(ex.ghTitle!==rawTitle){ex.ghTitle=rawTitle;ch=true;}
+        }
+        if(ex.ghUrl!==ghUrl){ex.ghUrl=ghUrl;ch=true;}
+        if(ex.ghMilestone!==ghMilestone){ex.ghMilestone=ghMilestone;ch=true;}
+        if(JSON.stringify(ex.ghLabels||[])!==JSON.stringify(ghLabels)){ex.ghLabels=ghLabels;ch=true;}
+        if(!ex.keep){ex.keep=true;ch=true;}
+        if(ex.ghKey!==ghKey){ex.ghKey=ghKey;ch=true;}
+        if(ex.ghRepo!==repo){ex.ghRepo=repo;ch=true;}
+        if(ex.extApp!=='GitHub'){ex.extApp='GitHub';ch=true;}
+        // プロジェクト・モードは未設定（または削除済みID）のときのみ自動補完し、手動設定は維持する
+        if((!ex.projectId||!proj(ex.projectId))&&matched.projectId){ex.projectId=matched.projectId;ch=true;}
+        if((!ex.modeId||!mode(ex.modeId))&&matched.modeId){ex.modeId=matched.modeId;ch=true;}
+        if(ch)updated++;
+      }else{
+        S.inbox.push({
+          id:uid(),
+          name:fullName,
+          est:15,
+          projectId:matched.projectId,
+          modeId:matched.modeId,
+          note:'',
+          keep:true,
+          order:++maxOrder,
+          extApp:'GitHub',
+          ghKey,
+          ghRepo:repo,
+          ghNumber:num,
+          ghTitle:rawTitle,
+          ghUrl,
+          ghMilestone,
+          ghLabels
+        });
+        added++;
+      }
+    }
+
+    // Close された ISSUE や対象マイルストーンから外れた ISSUE を一覧から整理（days の過去ログはそのまま残る）
+    const beforeLen=S.inbox.length;
+    S.inbox=S.inbox.filter(x=>{
+      if(!isGithubIssueItem(x))return true;
+      const sameRepo=(String(x.ghRepo||'').toLowerCase()===repoLow)||String(x.ghKey||'').startsWith(keyPrefix);
+      if(!sameRepo)return true;
+      const k=x.ghKey||`${keyPrefix}${x.ghNumber}`;
+      return activeKeys.has(k);
+    });
+    removed=beforeLen-S.inbox.length;
+
+    if(added||updated||removed)save();
+    const scopeLabel=S.settings.ghIncludeOverdue?`${cur.label}＋過去月未完了`:cur.label;
+    const parts=[];
+    if(added)parts.push(`新規 ${added}件`);
+    if(updated)parts.push(`更新 ${updated}件`);
+    if(removed)parts.push(`完了・対象外整理 ${removed}件`);
+    const msg=parts.length
+      ?`GitHub ISSUE（${scopeLabel}）を同期しました：${parts.join('・')}（現在 ${targets.length}件）`
+      :`GitHub ISSUE（${scopeLabel}）は最新です（${targets.length}件）`;
+    githubDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:targets.length};
+    githubBusy=false;
+    render();
+    toast(msg);
+  }catch(e){
+    const msg='GitHub ISSUE同期に失敗：'+String(e&&e.message||e);
+    githubDiag={status:'error',message:msg,detail:String(e&&e.detail||''),testedAt:Date.now(),count:null};
+    githubBusy=false;
+    renderRight();
+    toast(msg);
+  }
+}
+
 /* ---------- カレンダー (.ics) 予定の取り込み ---------- */
 let calEvs=[];
 function dayRange(date){const a=tsFor(date,pad(S.settings.dayStart)+':00');return[a,a+864e5];}
@@ -2602,6 +3038,9 @@ function fromInbox(id){const it=S.inbox.find(x=>x.id===id);if(!it)return null;co
   const t={id:uid(),name:it.name,est:it.est,projectId:it.projectId,modeId:it.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:it.note||'',routineId:null,order:nextOrder(d)};
   if(it.extApp)t.extApp=it.extApp;
   if(it.externalId)t.externalId=it.externalId;
+  if(it.ghUrl)t.ghUrl=it.ghUrl;
+  if(it.ghNumber!=null)t.ghNumber=it.ghNumber;
+  if(it.ghRepo)t.ghRepo=it.ghRepo;
   d.tasks.push(t);if(!it.keep)S.inbox=S.inbox.filter(x=>x!==it);return t;}
 function dropAt(d){const day=S.days[view],t=findTask(view,d.id);if(!day||!t)return;const full=sorted(day).filter(x=>!x.start&&x!==t);let idx,sec;
   if(d.k<d.rows.length){const before=findTask(view,d.rows[d.k].dataset.row);sec=before.section;idx=full.indexOf(before);
@@ -2878,11 +3317,66 @@ function todoistSettingHtml(){
     </div>
     ${todoistDiagHtml(creds)}`;
 }
+function githubDiagHtml(creds,repo){
+  const at=githubDiag.testedAt?hm(githubDiag.testedAt):'';
+  const cur=currentGithubTargetMonth();
+  if(githubDiag.status==='ok'){
+    return `<div id="ghDiag" class="diagbox ok">
+      <div class="diaghead">✓ ${esc(githubDiag.message)}</div>
+      <div class="diagmeta">${at?'確認時刻：'+at+'　／　':''}右ペイン「くり返し」タブの「ISSUE同期」ボタンからいつでも最新状態に更新できます。</div>
+    </div>`;
+  }
+  if(githubDiag.status==='error'){
+    return `<div id="ghDiag" class="diagbox err">
+      <div class="diaghead">✕ ${esc(githubDiag.message)}</div>
+      ${githubDiag.detail?`<div class="diagdetail mono">${esc(githubDiag.detail)}</div>`:''}
+      <div class="diagmeta">${at?'確認時刻：'+at:''}</div>
+    </div>`;
+  }
+  if(creds.token){
+    return `<div id="ghDiag" class="diagbox">
+      <div class="diaghead" style="color:var(--matsu)">トークン設定済み（未テスト）</div>
+      <div class="diagmeta">「接続テスト」を押すと、「${esc(repo)}」の当月マイルストーン（${cur.label}）の該当 Open ISSUE 件数を確認できます。</div>
+    </div>`;
+  }
+  return `<div id="ghDiag" class="diagbox">
+    <div class="diaghead" style="color:var(--usu)">未設定</div>
+    <div class="diagmeta">GitHub の読み取り専用トークンを登録すると、「${esc(repo)}」の当月マイルストーン（${cur.label}）の Open ISSUE を「くり返し」タブへ同期できます。</div>
+  </div>`;
+}
+function githubSettingHtml(){
+  const creds=loadGithubCreds();
+  const repo=getGithubRepoSetting();
+  const st=S.settings;
+  const cur=currentGithubTargetMonth();
+  return `<h2 id="github-section">GitHub ISSUE 連携（当月マイルストーン同期）</h2>
+    <p class="hint">GitHub 公式 REST API に直接接続し、指定リポジトリの<strong>当月マイルストーン（現在：${cur.label}）の Open ISSUE</strong> を右ペイン「くり返し」タブへ読み取り専用で同期します。Close された ISSUE や対象外になった ISSUE は再同期時に一覧から自動で整理されます（過去の作業実績ログはそのまま残ります）。トークンはこのブラウザ専用領域（<code>tccm.v1.github</code>）に分離保存され、バックアップ JSON や自動同期ファイルには一切含まれません。</p>
+    <div class="f"><label>対象リポジトリ（owner/repo）</label>
+      <input id="ghRepo" value="${esc(repo)}" placeholder="marionette1994/WIP" spellcheck="false">
+    </div>
+    <div class="f"><label>GitHub Personal Access Token（${creds.token?'<span style="color:var(--matsu);font-weight:700">保存済み</span>':'未設定'}）</label>
+      <div class="row">
+        <input id="ghToken" type="${githubShowToken?'text':'password'}" autocomplete="off" spellcheck="false" value="${esc(creds.token)}" placeholder="github_pat_...（Issues: Read-only 権限）">
+        <button class="btn" style="flex:none" data-act="ghtoggle">${githubShowToken?'隠す':'表示'}</button>
+      </div>
+    </div>
+    <p class="hint">推奨トークン：GitHub の <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> で、Repository access を対象リポジトリ（<code>${esc(repo)}</code>）のみ、Permissions の <strong>Issues を Read-only</strong> に設定してください。</p>
+    <div class="f"><label class="chk"><input type="checkbox" id="ghIncludeOverdue" ${st.ghIncludeOverdue?'checked':''}>過去月の未完了マイルストーン分（期限切れ）も一緒に取り込む</label></div>
+    <div class="f"><label class="chk"><input type="checkbox" id="ghExcludeParent" ${st.ghExcludeParent!==false?'checked':''}>「親タスク」ラベル付きの ISSUE を除外する</label></div>
+    <div class="btns">
+      <button class="btn pri" data-act="ghsave">設定・トークンを保存</button>
+      <button class="btn" data-act="ghtest" ${githubBusy?'disabled':''}>${githubBusy?'接続テスト中…':'接続テスト'}</button>
+      <button class="btn" data-act="ghsync" ${githubBusy?'disabled':''}>${githubBusy?'ISSUE同期中…':'今すぐISSUE同期'}</button>
+      <button class="btn dan" data-act="ghclear" ${creds.token?'':'disabled'}>トークンを削除</button>
+    </div>
+    ${githubDiagHtml(creds,repo)}`;
+}
 function renderSetting(){const st=S.settings;
   let h=`<div class="pad">
   <h2>ローカル JSON 自動同期</h2>${syncSettingHtml()}
   ${gcalSettingHtml()}
   ${todoistSettingHtml()}
+  ${githubSettingHtml()}
   <h2>1日の区切り</h2><div class="f"><select id="dayStart">${Array.from({length:24},(_,i)=>`<option value="${i}" ${i===st.dayStart?'selected':''}>${pad(i)}:00 に日付を切り替える</option>`).join('')}</select></div>
   <div class="f"><label class="chk"><input type="checkbox" id="optPrev" ${st.startFromPrev?'checked':''}>▶ で開始するとき、前のタスクの終了時刻を開始時刻にする</label></div>
   <p class="hint">オフのときも、開始後に上部の黒いバーから前タスクの終了時刻に合わせられます。</p>
@@ -3316,7 +3810,8 @@ function addSheet(){const isT=view===today();
   <div class="btns"><button class="btn pri" data-act="addsave">追加</button><button class="btn" data-act="close">閉じる</button></div>`);
   setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
 function editSheet(id){const t=findTask(view,id);if(!t)return;const st=t.start?(t.end?'done':'run'):'todo';
-  let h=`<h3>タスクの編集</h3><input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}"></div>${estField(t.est||0)}
+  const ghLink=t.ghUrl?`<div class="btns" style="margin:-4px 0 10px"><a class="btn sm" href="${esc(t.ghUrl)}" target="_blank" rel="noopener">GitHub で ${t.ghNumber!=null?'#'+esc(t.ghNumber):'ISSUE'} を開く ↗</a></div>`:'';
+  let h=`<h3>タスクの編集</h3>${ghLink}<input type="hidden" id="f_id" value="${t.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(t.name)}"></div>${estField(t.est||0)}
   ${cls(t.projectId,t.modeId,t.section)}`;
   if(st!=='todo')h+=`<div class="row"><div class="f"><label>開始</label><input type="time" id="f_st" value="${hm(t.start)}"></div><div class="f"><label>終了</label><input type="time" id="f_en" value="${t.end?hm(t.end):''}" ${st==='run'?'disabled':''}></div></div>`;
   h+=`<div class="f"><label>メモ</label><textarea id="f_note">${esc(t.note||'')}</textarea></div><div class="btns"><button class="btn pri" data-act="editsave">保存</button><button class="btn" data-act="close">閉じる</button></div><div class="btns">`;
@@ -3523,6 +4018,51 @@ const A={
  },
  todoisttest(){testTodoistConnection();},
  todoistimport(){importTodoistTasks();},
+ ghsave(){
+  const saved=readAndSaveGithubInputs();
+  if(!isValidGithubRepo(saved.repo)){
+    const msg='リポジトリ名は「owner/repo」形式（例：marionette1994/WIP）で入力してください';
+    githubDiag={status:'error',message:msg,detail:'',testedAt:Date.now(),count:null};
+    renderRight();
+    toast(msg);
+    return;
+  }
+  githubDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+  renderRight();
+  toast(saved.token?'GitHub 連携設定・トークンを保存しました（トークンはバックアップ JSON には含まれません）':'リポジトリ設定を保存しました（トークン未設定）');
+ },
+ ghtoggle(){
+  const curTok=$('ghToken')?$('ghToken').value:loadGithubCreds().token;
+  const curRepo=$('ghRepo')?$('ghRepo').value:getGithubRepoSetting();
+  githubShowToken=!githubShowToken;
+  renderRight();
+  if($('ghToken'))$('ghToken').value=curTok;
+  if($('ghRepo'))$('ghRepo').value=curRepo;
+ },
+ ghclear(){
+  ask('保存済みの GitHub Personal Access Token を削除しますか？',()=>{
+    clearGithubCreds();
+    githubDiag={status:'idle',message:'',detail:'',testedAt:null,count:null};
+    renderRight();
+    toast('GitHub トークンを削除しました');
+  });
+ },
+ ghtest(){testGithubConnection();},
+ ghsync(){syncGithubIssues();},
+ repfilter(d){
+  const f=['all','regular','issue'].includes(d.f)?d.f:'all';
+  ui.repFilter=f;
+  if(f==='regular'||f==='all')ui.repLabel='';
+  saveUi();
+  renderRight();
+ },
+ replabel(d){
+  const lb=String(d.l||'');
+  if(!lb)return;
+  ui.repLabel=(ui.repLabel===lb?'':lb);
+  saveUi();
+  renderRight();
+ },
  icsimport(){$('icsfile').value='';$('icsfile').click();},
  calsave(){const pick=[...$('sheet').querySelectorAll('[data-ce]')].filter(x=>x.checked).map(x=>calEvs[+x.dataset.ce]);if(!pick.length){toast('予定が選ばれていません');return;}
   const day=dayW(view);if(!day.cal)day.cal=[];
@@ -3541,12 +4081,14 @@ const A={
   for(const i of items)S.inbox.push({id:uid(),name:i.name,est:i.est!=null?i.est:15,projectId:idOf(S.projects,i.prj),modeId:idOf(S.modes,i.mode),note:i.note||'',keep:!!i.keep,order:++o});
   save();closeSheet();render();toast(items.length+'件を登録しました');},
  isave(){const name=$('f_name').value.trim();if(!name){toast('タスク名を入れてください');return;}
-  const v={name,est:Math.max(0,Math.round(+$('f_est').value||0)),projectId:$('f_prj').value,modeId:$('f_mode').value,note:$('f_note').value,keep:$('f_keep').checked};const id=$('f_id').value;
-  if(id)Object.assign(S.inbox.find(x=>x.id===id),v);else S.inbox.push(Object.assign({id:uid(),order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1},v));save();closeSheet();render();},
+  const id=$('f_id').value;const cur=id?S.inbox.find(x=>x.id===id):null;
+  const keepVal=(cur&&isGithubIssueItem(cur))?true:$('f_keep').checked;
+  const v={name,est:Math.max(0,Math.round(+$('f_est').value||0)),projectId:$('f_prj').value,modeId:$('f_mode').value,note:$('f_note').value,keep:keepVal};
+  if(cur)Object.assign(cur,v);else S.inbox.push(Object.assign({id:uid(),order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1},v));save();closeSheet();render();},
  istart(d){const t=fromInbox(d.id);if(!t)return;save();view=today();if(!isWide())tab='today';startTask(view,t.id);$('pane-left').scrollTop=0;},
  itoday(){const t=fromInbox($('f_id').value);if(!t)return;save();closeSheet();render();toast('今日のリストに追加しました');},
  itodayrow(d){const t=fromInbox(d.id);if(!t)return;save();render();toast('「'+t.name+'」を今日のリストに追加しました');},
- imv(d){const cur=S.inbox.find(x=>x.id===$('f_id').value);if(!cur)return;const l=inboxSorted(!!cur.keep),i=l.findIndex(x=>x.id===cur.id),j=i+ +d.d;if(i<0||j<0||j>=l.length)return;const x=l[i];l[i]=l[j];l[j]=x;l.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
+ imv(d){const cur=S.inbox.find(x=>x.id===$('f_id').value);if(!cur)return;const all=inboxSorted(!!cur.keep);const vis=cur.keep?repeatFilteredItems(all):all;const list=vis.includes(cur)?vis:all;const i=list.findIndex(x=>x.id===cur.id),j=i+ +d.d;if(i<0||j<0||j>=list.length)return;const target=list[j];const ai=all.indexOf(cur),aj=all.indexOf(target);if(ai<0||aj<0)return;all[ai]=target;all[aj]=cur;all.forEach((y,n)=>{y.order=n+1;});save();render();toast(+d.d<0?'上へ移動':'下へ移動');},
  idel(){const id=$('f_id').value;ask('この「やること」を削除しますか？',()=>{S.inbox=S.inbox.filter(x=>x.id!==id);save();closeSheet();render();});},
  toinbox(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);
   const ib={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',note:t.note||'',keep:false,order:S.inbox.reduce((m,x)=>Math.max(m,x.order||0),0)+1};
@@ -3582,7 +4124,7 @@ const A={
   if(moved||(t.start&&t.end&&t.section!==prevSec)){const sc=S.settings.sections.find(x=>x.id===t.section);if(sc)toast('開始時刻に合わせて「'+sc.name+'」へ移動しました');}},
  mv(d){move(view,$('f_id').value,+d.d);render();toast(+d.d<0?'上へ移動':'下へ移動');},
  tomorrow(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
- redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);d.tasks.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)});save();closeSheet();view=td;render();toast('今日に追加しました');},
+ redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);const nt={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)};if(t.extApp)nt.extApp=t.extApp;if(t.ghUrl)nt.ghUrl=t.ghUrl;if(t.ghNumber!=null)nt.ghNumber=t.ghNumber;if(t.ghRepo)nt.ghRepo=t.ghRepo;d.tasks.push(nt);save();closeSheet();view=td;render();toast('今日に追加しました');},
  unstart(){const t=findTask(view,$('f_id').value);if(!t)return;t.start=null;t.end=null;save();closeSheet();render();},
  mkroutine(){const t=findTask(view,$('f_id').value);if(!t)return;const r={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:t.section,type:'daily',days:[],active:true,order:nextRoutineOrder()};S.routines.push(r);t.routineId=r.id;
   dayW(view).rdone.push(r.id);save();closeSheet();render();toast('ルーチン（毎日）に登録しました');},
@@ -3709,6 +4251,9 @@ document.addEventListener('change',e=>{
   if(e.target.id==='gcalPreview'){S.settings.gcalPreview=e.target.checked;save();return;}
   if(e.target.id==='gcalPrj'){S.settings.gcalProjectId=e.target.value;save();return;}
   if(e.target.id==='gcalMode'){S.settings.gcalModeId=e.target.value;save();return;}
+  if(e.target.id==='ghIncludeOverdue'){S.settings.ghIncludeOverdue=e.target.checked;save();return;}
+  if(e.target.id==='ghExcludeParent'){S.settings.ghExcludeParent=e.target.checked;save();return;}
+  if(e.target.id==='ghRepo'){const normRepo=normalizeGithubRepo(e.target.value);e.target.value=normRepo;S.settings.ghRepo=normRepo;save();return;}
   if(e.target.dataset.gcalId){
     const id=e.target.dataset.gcalId;
     const set=new Set(Array.isArray(S.settings.calSkip)?S.settings.calSkip:[]);
@@ -3721,6 +4266,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='dashQuery'){dash.q=e.target.value;renderDashResults();return;}
+  if(e.target.id==='repQuery'){repQuery=e.target.value;renderRepeatListOnly();return;}
   if(e.target.id==='f_bulk'){bulkPreview();return;}
   if(e.target.id==='gcalUrl'||e.target.id==='gcalToken'){
     const du=buildGCalDirectUrl($('gcalUrl')?$('gcalUrl').value:'',$('gcalToken')?$('gcalToken').value:'');
