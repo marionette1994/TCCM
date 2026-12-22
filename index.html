@@ -137,9 +137,13 @@ body.clip .runbar button{padding:6px 8px}
 .hd{flex:none;width:36px;height:40px;font-size:20px;color:var(--usu);touch-action:none;cursor:grab}
 .arr{flex:none;display:flex;gap:5px}
 .arr button{width:34px;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-size:14px}
-.task.drag{opacity:.35}
+.arr button:hover{border-color:var(--sumi)}
+.task.drag,.card.drag{opacity:.35}
 .task.dropb{box-shadow:inset 0 3px 0 var(--shu)}
 .task.dropa{box-shadow:inset 0 -3px 0 var(--shu)}
+.card.dropb{box-shadow:0 -3px 0 var(--shu)}
+.card.dropa{box-shadow:0 3px 0 var(--shu)}
+.rord{flex:none;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--washi);border:1px solid var(--line);color:var(--usu);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .empty{padding:40px 20px;text-align:center;color:var(--usu);line-height:2}
 .fab{position:fixed;right:18px;bottom:68px;width:54px;height:54px;border-radius:50%;background:var(--shu);color:#fff;font-size:28px;line-height:1;box-shadow:0 3px 8px rgba(0,0,0,.3);z-index:6}
 .pad{padding:14px}
@@ -500,6 +504,7 @@ function normalizeData(j){
   if(!j.modes)j.modes=defModes();
   if(!j.inbox)j.inbox=[];
   if(!j.routines)j.routines=[];
+  j.routines.forEach((r,i)=>{if(r&&(typeof r.order!=='number'||!Number.isFinite(r.order)))r.order=i+1;});
   if(!j.projects)j.projects=[];
   if(!j.importLog||typeof j.importLog!=='object'||Array.isArray(j.importLog))j.importLog={};
   if(j.settings.dayStart==null)j.settings.dayStart=4;
@@ -710,12 +715,95 @@ const proj=id=>S.projects.find(p=>p.id===id);
 const mode=id=>S.modes.find(m=>m.id===id);
 
 /* ---------- 日データ ---------- */
+function nextRoutineOrder(){return S.routines.reduce((m,r)=>Math.max(m,r.order||0),0)+1;}
+function routineCmp(a,b){
+  if(!a||!b)return 0;
+  const s=secIdx(a.section)-secIdx(b.section);if(s)return s;
+  const oa=typeof a.order==='number'&&Number.isFinite(a.order)?a.order:1e9;
+  const ob=typeof b.order==='number'&&Number.isFinite(b.order)?b.order:1e9;
+  if(oa!==ob)return oa-ob;
+  return S.routines.indexOf(a)-S.routines.indexOf(b);
+}
+function routinesSorted(){return S.routines.slice().sort(routineCmp);}
+function syncDayRoutineOrder(day,movedRoutineId){
+  if(!day||!Array.isArray(day.tasks)||!day.tasks.length)return;
+  const rMap=new Map(S.routines.map(r=>[r.id,r]));
+  if(movedRoutineId){
+    const mr=rMap.get(movedRoutineId);
+    if(mr){
+      for(const t of day.tasks){
+        if(!t.start&&t.routineId===movedRoutineId&&t.section!==mr.section){
+          t.section=mr.section;t.order=nextOrder(day);
+        }
+      }
+    }
+  }
+  const todo=sorted(day).filter(t=>!t.start);
+  todo.forEach((t,i)=>{t.order=i+1;});
+  for(const s of secs()){
+    const rTodo=todo.filter(t=>t.routineId&&rMap.has(t.routineId)&&secIdx(t.section)===secIdx(s.id));
+    if(rTodo.length<2)continue;
+    const slots=rTodo.map(t=>t.order).sort((a,b)=>a-b);
+    rTodo.sort((a,b)=>routineCmp(rMap.get(a.routineId),rMap.get(b.routineId)));
+    rTodo.forEach((t,i)=>{t.order=slots[i];});
+  }
+}
+function syncUpcomingRoutineOrder(movedRoutineId){
+  const td=today();
+  for(const d of Object.keys(S.days)){
+    if(d<td)continue;
+    syncDayRoutineOrder(S.days[d],movedRoutineId);
+  }
+}
+function moveRoutine(id,dir,respectHide){
+  const r=S.routines.find(x=>x.id===id);if(!r)return false;
+  const full=routinesSorted();
+  const vis=respectHide&&ui.rhide?full.filter(x=>x.active):full;
+  const i=vis.findIndex(x=>x.id===id);if(i<0)return false;
+  const n=vis[i+dir],ss=secs(),si=secIdx(r.section),prevSec=r.section;
+  const rest=full.filter(x=>x!==r);
+  if(n&&secIdx(n.section)===si){
+    const ni=rest.indexOf(n);
+    rest.splice(dir<0?ni:ni+1,0,r);
+  }else if(ss[si+dir]){
+    r.section=ss[si+dir].id;
+    const tsi=si+dir;
+    let ins=rest.length;
+    if(dir<0){
+      let last=-1;for(let k=0;k<rest.length;k++)if(secIdx(rest[k].section)<=tsi)last=k;
+      ins=last+1;
+    }else{
+      const first=rest.findIndex(x=>secIdx(x.section)>=tsi);
+      ins=first<0?rest.length:first;
+    }
+    rest.splice(ins,0,r);
+  }else return false;
+  rest.forEach((x,idx)=>{x.order=idx+1;});
+  syncUpcomingRoutineOrder(r.section!==prevSec?r.id:null);
+  save();
+  return true;
+}
+function placeRoutineAt(target,pos){
+  const ss=secs(),tsi=secIdx(target.section);
+  const others=routinesSorted().filter(x=>x.id!==target.id);
+  const ordered=[];
+  for(let i=0;i<ss.length;i++){
+    const list=others.filter(x=>secIdx(x.section)===i);
+    if(i===tsi){
+      const ins=(typeof pos==='number'&&Number.isFinite(pos)&&pos>=0)?Math.min(pos,list.length):list.length;
+      list.splice(ins,0,target);
+    }
+    ordered.push(...list);
+  }
+  if(!ordered.includes(target))ordered.push(target);
+  ordered.forEach((x,idx)=>{x.order=idx+1;});
+}
 function applies(r,date){const w=dow(date);if(!r.active)return false;if(r.type==='daily')return true;if(r.type==='weekdays')return w>=1&&w<=5;return (r.days||[]).includes(w);}
 function ensureDay(date){let day=S.days[date];let ch=false;
-  if(date>=today()){for(const r of S.routines){if(!applies(r,date))continue;if(!day){day=S.days[date]={tasks:[],rdone:[]};}
+  if(date>=today()){for(const r of routinesSorted()){if(!applies(r,date))continue;if(!day){day=S.days[date]={tasks:[],rdone:[]};}
     if(day.rdone.includes(r.id))continue;day.rdone.push(r.id);
     day.tasks.push({id:uid(),name:r.name,est:r.est,projectId:r.projectId,modeId:r.modeId||'',section:r.section,start:null,end:null,note:'',routineId:r.id,order:nextOrder(day)});ch=true;}}
-  if(ch)save();return day||{tasks:[],rdone:[]};}
+  if(ch){syncDayRoutineOrder(day,null);save();}return day||{tasks:[],rdone:[]};}
 function dayW(date){if(!S.days[date])S.days[date]={tasks:[],rdone:[]};return S.days[date];}
 function nextOrder(day){return day.tasks.reduce((m,t)=>Math.max(m,t.order||0),0)+1;}
 function sorted(day){return day.tasks.slice().sort((a,b)=>{const s=secIdx(a.section)-secIdx(b.section);if(s)return s;
@@ -750,7 +838,7 @@ function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(
 let tab='today',rtab='inbox',view=today(),range='7';
 let dashMode=false;
 const dash={preset:'7d',from:'',to:'',prj:'',sec:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
-let sortMode=false,drag=null;
+let sortMode=false,rsortMode=false,drag=null;
 let ui={sec:'',hideDone:false,rtab:'inbox',secMode:'day'};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
 if(['inbox','repeat','section','ext','routine','review','setting'].includes(ui.rtab))rtab=ui.rtab;
@@ -2177,7 +2265,7 @@ function parseExtJson(input,fallbackApp){
         project:pMap.get(r.projectId)||r.project||'',projectId:r.projectId,
         mode:mMap.get(r.modeId)||r.mode||'',modeId:r.modeId,
         section:sMap.get(r.section)||r.section||'',sectionId:r.section,
-        type:r.type,days:r.days,active:r.active
+        type:r.type,days:r.days,active:r.active,order:r.order
       });
     }
   }else if(Array.isArray(obj.tasks)||Array.isArray(obj.inbox)||Array.isArray(obj.routines)){
@@ -2227,7 +2315,8 @@ function parseExtJson(input,fallbackApp){
       keep:!!raw.keep,
       type:['daily','weekdays','weekly'].includes(raw.type)?raw.type:'daily',
       days:Array.isArray(raw.days)?raw.days.map(Number).filter(n=>n>=0&&n<=6):[],
-      active:raw.active!==false
+      active:raw.active!==false,
+      order:(raw.order!=null&&raw.order!==''&&Number.isFinite(+raw.order))?Math.round(+raw.order):null
     });
   }
   return{app,items:out};
@@ -2282,6 +2371,7 @@ function applyExtImport(draft,dupMode){
         ex.note=it.note;ex.keep=it.keep;
       }else if(existing.kind==='routine'){
         ex.section=secId;ex.type=it.type;ex.days=it.days;ex.active=it.active;
+        if(it.order!=null)ex.order=it.order;
       }
       S.importLog[it.extKey]={app:it.extApp,target:it.target,date:it.date,at:Date.now(),id:ex.id};
       updated++;
@@ -2311,7 +2401,7 @@ function applyExtImport(draft,dupMode){
       S.inbox.push(ib);
       createdId=ib.id;
     }else if(it.target==='routine'){
-      const r={id:uid(),name:it.name,est:it.est,projectId:prjId,modeId:modId,section:secId,type:it.type,days:it.days,active:it.active,extApp:it.extApp,extKey:it.extKey};
+      const r={id:uid(),name:it.name,est:it.est,projectId:prjId,modeId:modId,section:secId,type:it.type,days:it.days,active:it.active,order:it.order!=null?it.order:nextRoutineOrder(),extApp:it.extApp,extKey:it.extKey};
       S.routines.push(r);
       createdId=r.id;
     }
@@ -2520,26 +2610,61 @@ function dropAt(d){const day=S.days[view],t=findTask(view,d.id);if(!day||!t)retu
   else{const last=findTask(view,d.rows[d.rows.length-1].dataset.row);sec=last.section;idx=full.indexOf(last)+1;}
   if(idx<0)return;full.splice(idx,0,t);t.section=sec;full.forEach((x,i)=>{x.order=i+1;});save();}
 
+function dropRoutineAt(d){
+  const r=S.routines.find(x=>x.id===d.id);if(!r)return;
+  const full=routinesSorted().filter(x=>x!==r);
+  if(!full.length)return;
+  let idx,sec;
+  if(d.k<d.rows.length){
+    const before=S.routines.find(x=>x.id===d.rows[d.k].dataset.rrow);if(!before)return;
+    sec=before.section;idx=full.indexOf(before);
+    if(d.k>0){
+      const prev=S.routines.find(x=>x.id===d.rows[d.k-1].dataset.rrow);
+      if(prev&&secIdx(prev.section)!==secIdx(before.section)){
+        const padEl=d.rows[d.k].parentElement;
+        const hd=padEl?padEl.previousElementSibling:null;
+        if(hd&&hd.classList.contains('sec')){
+          const b=hd.getBoundingClientRect();
+          if(d.y<b.top+b.height/2)sec=prev.section;
+        }
+      }
+    }
+  }else{
+    const last=S.routines.find(x=>x.id===d.rows[d.rows.length-1].dataset.rrow);if(!last)return;
+    sec=last.section;idx=full.indexOf(last)+1;
+  }
+  if(idx<0)return;
+  const prevSec=r.section;
+  full.splice(idx,0,r);r.section=sec;
+  full.forEach((x,i)=>{x.order=i+1;});
+  syncUpcomingRoutineOrder(prevSec!==sec?r.id:null);
+  save();
+}
+
 function repLabel(r){return r.type==='daily'?'毎日':r.type==='weekdays'?'平日':'毎週 '+(r.days||[]).slice().sort().map(d=>WD[d]).join('・');}
-function renderRoutine(){const g=ui.rgroup||'sec',td=today(),ss=secs();
+function renderRoutine(){const g=rsortMode?'sec':(ui.rgroup||'sec'),td=today(),ss=secs();
   const actR=S.routines.filter(r=>r.active),tsum=actR.filter(r=>applies(r,td)).reduce((m,r)=>m+(r.est||0),0);
   let h=`<div class="pad" style="padding-bottom:0"><div class="seg">${[['sec','セクション別'],['mode','モード別'],['prj','プロジェクト別']].map(x=>`<button data-act="rgroup" data-g="${x[0]}" class="${g===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
    <div class="kpi"><div><b class="num">${actR.length}</b><span>有効</span></div><div><b class="num">${S.routines.length-actR.length}</b><span>停止中</span></div><div><b class="num">${dur(tsum)}</b><span>今日の分の見積</span></div></div>
-   <div class="btns" style="margin-top:10px;margin-bottom:0"><button class="btn pri" data-act="radd">＋ ルーチンを追加</button><button class="btn ${ui.rhide?'pri':''}" data-act="rhide">${ui.rhide?'停止中を表示':'停止中を隠す'}</button></div></div>`;
+   <div class="btns" style="margin-top:10px;margin-bottom:0"><button class="btn pri" data-act="radd">＋ ルーチンを追加</button>${S.routines.length>1?`<button class="btn ${rsortMode?'pri':''}" data-act="rsortmode">${rsortMode?'並べ替え終了':'⇅ 並べ替え'}</button>`:''}<button class="btn ${ui.rhide?'pri':''}" data-act="rhide">${ui.rhide?'停止中を表示':'停止中を隠す'}</button></div>${rsortMode?'<p class="hint" style="margin:8px 0 0">☰ をドラッグするか ↑↓ で、各日のセクション内で並ぶ順番を指定できます（今日・未来日の未着手ルーチンにも即時反映されます）。</p>':''}</div>`;
   if(!S.routines.length)h+='<div class="empty">ルーチンはまだありません。<br>「＋ ルーチンを追加」から登録してください。</div>';
   let groups;
   if(g==='sec')groups=ss.map(x=>({name:x.name,sub:x.start+'〜',f:r=>secIdx(r.section)===secIdx(x.id)}));
   else{const src=g==='mode'?S.modes:S.projects,key=g==='mode'?'modeId':'projectId';
     groups=src.map(x=>({name:x.name,color:x.color,f:r=>r[key]===x.id}));groups.push({name:'（なし）',color:'#7a756b',f:r=>!src.some(x=>x.id===r[key])});}
   for(const gr of groups){let rs=S.routines.filter(gr.f);if(ui.rhide)rs=rs.filter(r=>r.active);if(!rs.length)continue;
-    rs.sort((a,b)=>secIdx(a.section)-secIdx(b.section)||a.name.localeCompare(b.name,'ja'));
+    rs.sort(routineCmp);
     const e=rs.filter(r=>r.active).reduce((m,r)=>m+(r.est||0),0);
     h+=`<div class="sec">${gr.color?`<i class="dot" style="background:${esc(gr.color)}"></i>`:''}<b>${esc(gr.name)}</b>${gr.sub?`<span class="num">${gr.sub}</span>`:''}<span class="r num">${rs.length}件・${dur(e)}</span></div><div class="pad" style="padding-top:8px;padding-bottom:0">`;
-    for(const r of rs){const p=proj(r.projectId),mo=mode(r.modeId),sc=ss[secIdx(r.section)];
+    for(let idx=0;idx<rs.length;idx++){const r=rs[idx],p=proj(r.projectId),mo=mode(r.modeId),sc=ss[secIdx(r.section)];
       const bits=[];if(g!=='sec'&&sc)bits.push(esc(sc.name));bits.push(repLabel(r),(r.est||0)+'分');
-      h+=`<div class="card ${r.active?'':'off'}"><div class="cb" style="cursor:pointer" data-act="redit" data-id="${r.id}"><b>${esc(r.name)}</b><small>${bits.join('・')}${r.active?'':'・停止中'}</small>
-       <div class="tm" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">${g!=='prj'&&p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${g!=='mode'&&mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${r.extApp?`<span class="extb">${esc(r.extApp)}</span>`:''}</div></div>
-       <label class="sw"><input type="checkbox" data-rt="${r.id}" ${r.active?'checked':''}><span></span></label></div>`;}
+      if(rsortMode){
+        h+=`<div class="card ${r.active?'':'off'}" data-rrow="${r.id}"><button class="hd" data-rhd="${r.id}" title="ドラッグして並べ替え">☰</button><span class="rord num">${idx+1}</span><div class="cb"><b>${esc(r.name)}</b><small>${bits.join('・')}${r.active?'':'・停止中'}</small></div><div class="arr"><button data-act="rmvrow" data-id="${r.id}" data-d="-1" title="上へ">↑</button><button data-act="rmvrow" data-id="${r.id}" data-d="1" title="下へ">↓</button></div></div>`;
+      }else{
+        h+=`<div class="card ${r.active?'':'off'}">${g==='sec'?`<span class="rord num" title="セクション内の順番">${idx+1}</span>`:''}<div class="cb" style="cursor:pointer" data-act="redit" data-id="${r.id}"><b>${esc(r.name)}</b><small>${bits.join('・')}${r.active?'':'・停止中'}</small>
+         <div class="tm" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">${g!=='prj'&&p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${g!=='mode'&&mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${r.extApp?`<span class="extb">${esc(r.extApp)}</span>`:''}</div></div>
+         <label class="sw"><input type="checkbox" data-rt="${r.id}" ${r.active?'checked':''}><span></span></label></div>`;
+      }}
     h+='</div>';}
   $('rbody').innerHTML=h;}
 
@@ -3168,7 +3293,7 @@ const estField=v=>`<div class="f"><label>見積（分）</label><input id="f_est
 
 /* ---------- 後追い入力 ---------- */
 function lastEndOn(date,exId){const d=S.days[date];let m=0;if(d)for(const t of d.tasks)if(t.id!==exId&&t.end&&t.end>m)m=t.end;return m;}
-function missingRoutines(date){const d=S.days[date];const done=d?d.rdone:[];return S.routines.filter(r=>applies(r,date)&&!done.includes(r.id));}
+function missingRoutines(date){const d=S.days[date];const done=d?d.rdone:[];return routinesSorted().filter(r=>applies(r,date)&&!done.includes(r.id));}
 function recDefault(date,est,secId,exId){const now=Date.now();let st=lastEndOn(date,exId);
   if(!st){const sc=S.settings.sections.find(x=>x.id===secId)||secs()[0];st=tsFor(date,sc.start);}
   if(st+est*60000>now)st=Math.max(tsFor(date,pad(S.settings.dayStart)+':00'),now-est*60000);
@@ -3202,13 +3327,34 @@ function editSheet(id){const t=findTask(view,id);if(!t)return;const st=t.start?(
   if(st==='done')h+=`<button class="btn" data-act="redo">もう一度やる</button><button class="btn" data-act="unstart">未着手に戻す</button>`;
   if(!t.routineId)h+=`<button class="btn" data-act="mkroutine">ルーチンにする</button>`;
   h+=`<button class="btn dan" data-act="del">削除</button></div>`;openSheet(h);}
+function routinePosOpts(secId,excludeId,selMode){
+  const allInSec=routinesSorted().filter(x=>secIdx(x.section)===secIdx(secId));
+  const peers=allInSec.filter(x=>x.id!==excludeId);
+  let sel=peers.length;
+  if(selMode!=='last'&&excludeId){
+    const curIdx=allInSec.findIndex(x=>x.id===excludeId);
+    if(curIdx>=0)sel=curIdx;
+  }
+  const opts=[];
+  for(let i=0;i<=peers.length;i++){
+    let label;
+    if(peers.length===0)label='1番目（このセクションの先頭）';
+    else if(i===0)label=`1番目（先頭・「${peers[0].name}」の前）`;
+    else if(i===peers.length)label=`${i+1}番目（末尾・「${peers[i-1].name}」の次）`;
+    else label=`${i+1}番目（「${peers[i-1].name}」の次）`;
+    opts.push(`<option value="${i}" ${i===sel?'selected':''}>${esc(label)}</option>`);
+  }
+  return opts.join('');
+}
 function routineSheet(id){const r=id?S.routines.find(x=>x.id===id):{id:'',name:'',est:15,projectId:'',modeId:'',section:secs()[0].id,type:'daily',days:[],active:true};if(!r)return;
   openSheet(`<h3>${id?'ルーチンの編集':'ルーチンを追加'}</h3><input type="hidden" id="f_id" value="${r.id}"><div class="f"><label>タスク名</label><input id="f_name" value="${esc(r.name)}"></div>${estField(r.est||0)}
   ${cls(r.projectId,r.modeId,r.section)}
+  <div class="f"><label>セクション内の順番</label><select id="f_rpos">${routinePosOpts(r.section,r.id,id?undefined:'last')}</select></div>
   <div class="f"><label>くり返し</label><select id="f_type"><option value="daily" ${r.type==='daily'?'selected':''}>毎日</option><option value="weekdays" ${r.type==='weekdays'?'selected':''}>平日（月〜金）</option><option value="weekly" ${r.type==='weekly'?'selected':''}>曜日を指定</option></select>
    <div class="chips" id="f_days">${WD.map((w,i)=>`<button data-act="wd" data-v="${i}" class="${(r.days||[]).includes(i)?'on':''}">${w}</button>`).join('')}</div></div>
   <div class="f"><label class="chk"><input type="checkbox" id="f_active" ${r.active?'checked':''}>有効</label></div>
-  <div class="btns"><button class="btn pri" data-act="rsave">保存</button><button class="btn" data-act="close">閉じる</button>${id?'<button class="btn dan" data-act="rdel">削除</button>':''}</div>`);
+  <div class="btns"><button class="btn pri" data-act="rsave">保存</button><button class="btn" data-act="close">閉じる</button></div>
+  ${id?'<div class="btns"><button class="btn" data-act="rmv" data-d="-1">↑ 上へ</button><button class="btn" data-act="rmv" data-d="1">↓ 下へ</button><button class="btn dan" data-act="rdel">削除</button></div>':''}`);
   if(!id)setTimeout(()=>{const e=$('f_name');if(e)e.focus();},60);}
 const formVals=()=>({name:$('f_name').value.trim(),est:Math.max(0,Math.round(+$('f_est').value||0)),projectId:$('f_prj').value,modeId:$('f_mode').value,section:$('f_sec').value});
 
@@ -3438,17 +3584,28 @@ const A={
  tomorrow(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
  redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);d.tasks.push({id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)});save();closeSheet();view=td;render();toast('今日に追加しました');},
  unstart(){const t=findTask(view,$('f_id').value);if(!t)return;t.start=null;t.end=null;save();closeSheet();render();},
- mkroutine(){const t=findTask(view,$('f_id').value);if(!t)return;const r={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:t.section,type:'daily',days:[],active:true};S.routines.push(r);t.routineId=r.id;
+ mkroutine(){const t=findTask(view,$('f_id').value);if(!t)return;const r={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:t.section,type:'daily',days:[],active:true,order:nextRoutineOrder()};S.routines.push(r);t.routineId=r.id;
   dayW(view).rdone.push(r.id);save();closeSheet();render();toast('ルーチン（毎日）に登録しました');},
  del(){const id=$('f_id').value;ask('このタスクを削除しますか？',()=>{const day=S.days[view];S.runs=S.runs.filter(x=>x.id!==id);day.tasks=day.tasks.filter(t=>t.id!==id);save();closeSheet();render();});},
  carry(){const td=today(),d=dayW(td);let n=0;for(let i=14;i>=1;i--){const od=S.days[addDays(td,-i)];if(!od)continue;const mv=od.tasks.filter(t=>!t.start&&!t.routineId);od.tasks=od.tasks.filter(t=>!mv.includes(t));
    for(const t of mv){t.order=nextOrder(d);t.section=secAt(Date.now()).id;d.tasks.push(t);n++;}}save();render();toast(n+'件を今日へ移しました');},
  redit(d){routineSheet(d.id);},
- rgroup(d){ui.rgroup=d.g;saveUi();renderRight();$('rbody').scrollTop=0;},
+ rgroup(d){ui.rgroup=d.g;if(d.g!=='sec')rsortMode=false;saveUi();renderRight();$('rbody').scrollTop=0;},
+ rsortmode(){rsortMode=!rsortMode;if(rsortMode&&ui.rgroup&&ui.rgroup!=='sec'){ui.rgroup='sec';saveUi();}const y=$('rbody').scrollTop;renderRight();$('rbody').scrollTop=y;},
+ rmvrow(d){const ly=$('pane-left').scrollTop,ry=$('rbody').scrollTop;if(moveRoutine(d.id,+d.d,true)){render();$('pane-left').scrollTop=ly;$('rbody').scrollTop=ry;}},
+ rmv(d){const id=$('f_id').value;if(!id)return;const ly=$('pane-left').scrollTop,ry=$('rbody').scrollTop;if(moveRoutine(id,+d.d,false)){const r=S.routines.find(x=>x.id===id);if(r){if($('f_sec'))$('f_sec').value=r.section;if($('f_rpos'))$('f_rpos').innerHTML=routinePosOpts(r.section,r.id);}render();$('pane-left').scrollTop=ly;$('rbody').scrollTop=ry;toast(+d.d<0?'上へ移動':'下へ移動');}},
  rhide(){ui.rhide=!ui.rhide;saveUi();renderRight();},
  rsave(){const v=formVals();if(!v.name){toast('タスク名を入れてください');return;}const id=$('f_id').value;const type=$('f_type').value;
   const days=[...$('f_days').querySelectorAll('.on')].map(b=>+b.dataset.v);if(type==='weekly'&&!days.length){toast('曜日を選んでください');return;}
-  const o=Object.assign(v,{type,days,active:$('f_active').checked});if(id)Object.assign(S.routines.find(r=>r.id===id),o);else S.routines.push(Object.assign({id:uid()},o));save();closeSheet();render();},
+  const pos=$('f_rpos')?+$('f_rpos').value:-1;
+  const o=Object.assign(v,{type,days,active:$('f_active').checked});
+  let target,prevSec=null;
+  if(id){target=S.routines.find(r=>r.id===id);if(!target)return;prevSec=target.section;Object.assign(target,o);}
+  else{target=Object.assign({id:uid(),order:nextRoutineOrder()},o);S.routines.push(target);}
+  placeRoutineAt(target,pos);
+  ensureDay(today());
+  syncUpcomingRoutineOrder(prevSec&&prevSec!==target.section?target.id:null);
+  save();closeSheet();render();},
  rdel(){const id=$('f_id').value;ask('このルーチンを削除しますか？（過去の記録は残ります）',()=>{S.routines=S.routines.filter(r=>r.id!==id);save();closeSheet();render();});},
  range(d){range=d.r;renderRight();},
  mdshare(){const m=markdown(view);if(navigator.share){navigator.share({title:'TCCM '+view,text:m}).catch(e=>{if(e&&e.name!=='AbortError')copy(m);});}else copy(m);},
@@ -3541,6 +3698,7 @@ document.addEventListener('change',e=>{
   if(e.target.id==='f_rec'){$('recbox').hidden=!e.target.checked;const n=$('f_now');if(n&&e.target.checked)n.checked=false;return;}
   if(e.target.id==='f_now'&&e.target.checked&&$('f_rec')){$('f_rec').checked=false;$('recbox').hidden=true;}
   if(e.target.id==='f_st'&&e.target.value&&$('f_sec')){const sc=secAt(tsFor(view,e.target.value));if(sc)$('f_sec').value=sc.id;return;}
+  if(e.target.id==='f_sec'&&$('f_rpos')){const rid=$('f_id')?$('f_id').value:'';const cur=rid?S.routines.find(x=>x.id===rid):null;$('f_rpos').innerHTML=routinePosOpts(e.target.value,rid,cur&&secIdx(cur.section)===secIdx(e.target.value)?undefined:'last');return;}
   if(e.target.id==='optWrap'){S.settings.wrap=e.target.checked;save();render();return;}
   if(e.target.dataset.rt){const r=S.routines.find(x=>x.id===e.target.dataset.rt);if(r){r.active=e.target.checked;save();const y=$('rbody').scrollTop;render();$('rbody').scrollTop=y;toast(r.active?'有効にしました':'停止しました');}return;}
   if(e.target.id==='optMulti'){S.settings.multi=e.target.checked;save();renderToday();return;}
@@ -3580,7 +3738,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if($('ask').classList.contains('on')){A.askno();return;}
     if($('ovl').classList.contains('on')){closeSheet();return;}
-    if(sortMode){sortMode=false;renderToday();return;}
+    if(sortMode||rsortMode){sortMode=false;rsortMode=false;render();return;}
   }
   if((e.key==='n'||e.key==='N')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     const tag=(document.activeElement&&document.activeElement.tagName||'').toUpperCase();
@@ -3610,14 +3768,29 @@ $('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;c
   ask('現在のデータをバックアップの内容で置き換えます。よろしいですか？',()=>{S=j;save();view=today();render();toast('復元しました');});
 }catch(x){toast('TCCM / 流帖のバックアップファイルではありません');}};r.readAsText(f);});
 
-/* タスク並べ替えドラッグ */
-document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-hd]');if(!h)return;e.preventDefault();const row=h.closest('.task');drag={id:h.dataset.hd,row,k:null,rows:[],y:0};row.classList.add('drag');try{h.setPointerCapture(e.pointerId);}catch(x){}});
-document.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();const mn=$('pane-left'),r=mn.getBoundingClientRect();
+/* タスク・ルーチン並べ替えドラッグ */
+document.addEventListener('pointerdown',e=>{
+  const h=e.target.closest('[data-hd]');
+  if(h){e.preventDefault();const row=h.closest('.task');drag={kind:'task',id:h.dataset.hd,row,k:null,rows:[],y:0};row.classList.add('drag');try{h.setPointerCapture(e.pointerId);}catch(x){}return;}
+  const rh=e.target.closest('[data-rhd]');
+  if(rh){e.preventDefault();const row=rh.closest('.card');drag={kind:'routine',id:rh.dataset.rhd,row,k:null,rows:[],y:0};row.classList.add('drag');try{rh.setPointerCapture(e.pointerId);}catch(x){}}
+});
+document.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
+  const isR=drag.kind==='routine';
+  const mn=$(isR?'rbody':'pane-left'),r=mn.getBoundingClientRect();
   if(e.clientY<r.top+50)mn.scrollTop-=14;else if(e.clientY>r.bottom-50)mn.scrollTop+=14;
-  const rows=[...mn.querySelectorAll('[data-row]')].filter(x=>x!==drag.row);rows.forEach(x=>x.classList.remove('dropb','dropa'));
+  const sel=isR?'[data-rrow]':'[data-row]';
+  const rows=[...mn.querySelectorAll(sel)].filter(x=>x!==drag.row);rows.forEach(x=>x.classList.remove('dropb','dropa'));
   let k=rows.length;for(let i=0;i<rows.length;i++){const b=rows[i].getBoundingClientRect();if(e.clientY<b.top+b.height/2){k=i;break;}}
   drag.k=k;drag.rows=rows;drag.y=e.clientY;if(k<rows.length)rows[k].classList.add('dropb');else if(rows.length)rows[rows.length-1].classList.add('dropa');});
-const endDrag=e=>{if(!drag)return;const d=drag;drag=null;const y=$('pane-left').scrollTop;if(e.type==='pointerup'&&d.k!=null&&d.rows.length)dropAt(d);renderToday();$('pane-left').scrollTop=y;};
+const endDrag=e=>{if(!drag)return;const d=drag;drag=null;
+  if(d.kind==='routine'){
+    const ly=$('pane-left').scrollTop,ry=$('rbody').scrollTop;
+    if(e.type==='pointerup'&&d.k!=null&&d.rows.length)dropRoutineAt(d);
+    render();$('pane-left').scrollTop=ly;$('rbody').scrollTop=ry;
+    return;
+  }
+  const y=$('pane-left').scrollTop;if(e.type==='pointerup'&&d.k!=null&&d.rows.length)dropAt(d);renderToday();$('pane-left').scrollTop=y;};
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
 
 /* レスポンシブ切替 */
