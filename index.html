@@ -522,6 +522,87 @@ function normalizeData(j){
 function load(){try{const j=normalizeData(JSON.parse(localStorage.getItem(KEY)));if(j)return j;}catch(e){}return defaults();}
 let S=load();
 
+/* ---------- 新旧の管理（複数タブ・複数 PC で古い内容による上書きを防ぐ） ----------
+   KEY.rev     … localStorage にある最新データの版。タブが持つ版（myRev）と違えば、別のタブが保存している
+   KEY.fileRev … このブラウザが最後に読み書きした連携ファイルの版。ファイルの版と違えば、別の PC 等が書いている */
+const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+let myRev=lsGet(KEY+'.rev'),needRender=false;
+function pullLatest(){
+  const r=lsGet(KEY+'.rev');
+  if(r===myRev)return false;
+  let j=null;try{j=normalizeData(JSON.parse(lsGet(KEY)));}catch(e){}
+  if(!j)return false;
+  S=j;myRev=r;needRender=true;
+  return true;
+}
+function isEditing(){
+  const a=document.activeElement;
+  return !!drag||$('ovl').classList.contains('on')||$('ask').classList.contains('on')||!!(a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName)&&!['checkbox','radio','file'].includes(a.type));
+}
+/* 別タブの内容を取り込んだ後の再描画。入力中は待ち、設定・外部連携タブは入力欄を消さないよう左側だけ描き直す */
+function softRender(){
+  if(!needRender||isEditing())return;
+  const ly=$('pane-left').scrollTop,ry=$('rbody').scrollTop;
+  if(!dashMode&&['setting','ext'].includes(activeRight())){needRender=false;renderHead();renderToday();}
+  else render();
+  $('pane-left').scrollTop=ly;$('rbody').scrollTop=ry;
+}
+function dataInfo(j){
+  let last=0,name='',count=0;
+  for(const d of Object.values(j.days||{}))for(const t of (d&&d.tasks)||[]){
+    if(!t.start)continue;count++;
+    const x=Math.max(t.start,t.end||0);if(x>last){last=x;name=t.name;}
+  }
+  return{last,name,count,savedAt:j.savedAt||0};
+}
+
+/* ---------- 自動控え（上書き前のデータを別の IndexedDB に残す） ---------- */
+const BK_EVERY=30*60000,BK_KEEP=20,BK_DAYS=14;
+let bkPromise=null;
+function openBk(){
+  if(!bkPromise)bkPromise=new Promise((res,rej)=>{
+    const q=indexedDB.open('tccm_backup',1);
+    q.onupgradeneeded=()=>q.result.createObjectStore('snaps',{keyPath:'id'});
+    q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+  });
+  return bkPromise;
+}
+async function bkRun(mode,fn){
+  const db=await openBk();
+  return new Promise((res,rej)=>{const tx=db.transaction('snaps',mode);const q=fn(tx.objectStore('snaps'));
+    tx.oncomplete=()=>res(q&&q.result);tx.onerror=tx.onabort=()=>rej(tx.error);});
+}
+async function stash(raw,reason,periodic){
+  try{
+    const at=Date.now(),info=dataInfo(JSON.parse(raw));
+    await bkRun('readwrite',st=>st.put({id:at+'-'+Math.random().toString(36).slice(2,6)+(periodic?'-p':'-x'),at,reason,info,raw}));
+    pruneBk().catch(()=>{});
+    return true;
+  }catch(e){return false;}
+}
+async function pruneBk(){
+  const ids=(await bkRun('readonly',st=>st.getAllKeys())).sort().reverse();
+  const keep=new Set([...ids.filter(x=>x.endsWith('-p')).slice(0,BK_KEEP),...ids.filter(x=>x.endsWith('-x')).slice(0,BK_KEEP)]);
+  const seen=new Set();
+  for(const id of ids){const at=parseInt(id,10),d=dstr(new Date(at));if(Date.now()-at<BK_DAYS*86400e3&&!seen.has(d)){seen.add(d);keep.add(id);}}
+  const del=ids.filter(x=>!keep.has(x));
+  if(del.length)await bkRun('readwrite',st=>{del.forEach(x=>st.delete(x));});
+}
+/* 置き換えで消える側を必ず残す。控えに入れられないときは JSON ファイルとしてダウンロードする */
+async function stashOrDownload(raw,reason){
+  if(!await stash(raw,reason))saveFile('TCCM_before_replace_'+Date.now()+'.json','application/json',raw);
+}
+const fmtTs=ts=>ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'不明';
+const infoHtml=i=>`最後の記録：${i.last?fmtTs(i.last)+'　'+esc(i.name):'なし'}<br>記録 ${i.count}件 ／ 保存：${fmtTs(i.savedAt)}`;
+async function backupSheet(){
+  let list;
+  try{list=(await bkRun('readonly',st=>st.getAll())).sort((a,b)=>b.at-a.at);}
+  catch(e){toast('自動控えを読み込めませんでした');return;}
+  openSheet(`<h3>以前の状態に戻す</h3><p class="hint">自動で残した控えです。戻す前に、いまのデータも控えに残します。</p>
+    ${list.length?list.map(x=>`<div class="card"><div class="cb"><b>${fmtTs(x.at)}　${esc(x.reason)}</b><small>${infoHtml(x.info)}</small></div><button class="btn sm" data-act="bkrestore" data-id="${esc(x.id)}">戻す</button></div>`).join(''):'<div class="empty">控えはまだありません。</div>'}
+    <div class="btns"><button class="btn" data-act="close">閉じる</button></div>`);
+}
+
 /* ---------- IndexedDB & File System Access API (PC ローカル同期) ---------- */
 const hasFSA=()=>typeof window.showSaveFilePicker==='function'&&typeof window.showOpenFilePicker==='function';
 const IDB_NAME='tccm_fs';
@@ -560,6 +641,7 @@ async function idbDel(store,key){
   return new Promise(res=>{try{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(key);tx.oncomplete=()=>res(true);tx.onerror=()=>res(false);}catch(e){res(false);}});
 }
 
+let syncConflict=null,syncAsked='';
 let syncHandle=null,syncName='',syncPerm=hasFSA()?'none':'unsupported',syncBusy=false,syncTimer=null;
 let extFiles=[];
 
@@ -576,30 +658,87 @@ async function initFS(){
   }catch(e){syncPerm='none';}
   renderHead();
   if(activeRight()==='setting'||activeRight()==='ext')renderRight();
+  await reconcileSync();
 }
 function scheduleAutoSync(){
   if(!syncHandle||syncPerm!=='granted'||S.settings.autoSync===false)return;
   clearTimeout(syncTimer);
   syncTimer=setTimeout(()=>{writeSyncFile(false);},800);
 }
-async function writeSyncFile(manual){
+/* 同じブラウザの複数タブが同時に連携ファイルを読み書きしないようにする */
+function withSyncLock(fn){return navigator.locks?navigator.locks.request('tccm.sync',fn):fn();}
+/* 連携ファイルが、このブラウザの知らない内容になっていないか調べる。問題なければ conflict は null */
+async function checkSyncFile(){
+  const f=await syncHandle.getFile(),txt=await f.text();
+  if(!txt.trim())return{txt,conflict:null};
+  let j=null;try{j=normalizeData(JSON.parse(txt));}catch(e){}
+  if(!j)return{txt,conflict:{data:null,key:'bad'+f.lastModified}};
+  const known=lsGet(KEY+'.fileRev'),sync=+lsGet(KEY+'.sync')||0;
+  let ok;
+  if(j.rev&&known)ok=j.rev===known||j.rev===S.rev;
+  else ok=(!!j.rev&&j.rev===S.rev)||(sync>0&&f.lastModified<=sync+5000); // 版の記録が無い旧データは更新日時で比べる
+  return{txt,conflict:ok?null:{data:j,key:j.rev||String(f.lastModified)}};
+}
+function syncChoiceSheet(){
+  const c=syncConflict;if(!c)return;
+  if(!c.data){
+    openSheet(`<h3>連携ファイルを確認してください</h3><p class="hint"><b>${esc(syncName)}</b> の中身を TCCM のデータとして読めないため、自動保存を止めています。</p>
+      <div class="btns" style="flex-direction:column"><button class="btn" data-act="syncforce">このブラウザの内容で上書きする</button><button class="btn" data-act="close">あとで決める</button></div>`);
+    return;
+  }
+  const a=dataInfo(S),b=dataInfo(c.data);
+  const useFile=b.last!==a.last?b.last>a.last:b.savedAt>=a.savedAt;
+  const rec='（おすすめ：最後の記録が新しい）',same='（おすすめ：保存が新しい）',tag=b.last!==a.last?rec:same;
+  const bf=`<button class="btn ${useFile?'pri':''}" data-act="syncuse">連携ファイルの内容を使う${useFile?tag:''}</button>`;
+  const bb=`<button class="btn ${useFile?'':'pri'}" data-act="syncforce">このブラウザの内容を使う${useFile?'':tag}</button>`;
+  openSheet(`<h3>どちらの記録を使いますか？</h3><p class="hint">連携ファイル <b>${esc(syncName)}</b> が、別の PC やブラウザなどで変更されています。決めるまで自動保存を止めています。使わなかった方も「以前の状態に戻す」から戻せます。</p>
+    <div class="card"><div class="cb"><b>連携ファイル</b><small>${infoHtml(b)}</small></div></div>
+    <div class="card"><div class="cb"><b>このブラウザ</b><small>${infoHtml(a)}</small></div></div>
+    <div class="btns" style="flex-direction:column">${useFile?bf+bb:bb+bf}<button class="btn" data-act="close">あとで決める</button></div>`);
+}
+/* 起動時・同期再開時・画面に戻ったときに、連携ファイルとの新旧を確かめる */
+async function reconcileSync(){
+  if(!syncHandle||syncPerm!=='granted')return;
+  try{
+    await withSyncLock(async()=>{pullLatest();syncConflict=(await checkSyncFile()).conflict;});
+  }catch(e){return;}
+  renderHead();
+  if(syncConflict){
+    if(syncAsked!==syncConflict.key&&!isEditing()){syncAsked=syncConflict.key;syncChoiceSheet();}
+    return;
+  }
+  if(lsGet(KEY+'.dirty')==='1')scheduleAutoSync();
+}
+async function writeSyncFile(manual,force){
   if(!syncHandle)return false;
   if(syncPerm!=='granted'){
     if(manual){
-      const ok=await resumeSyncPerm(true);
+      const ok=await resumeSyncPerm(true,true);
       if(!ok)return false;
     }else return false;
   }
   syncBusy=true;renderHead();
   try{
-    const w=await syncHandle.createWritable();
-    await w.write(JSON.stringify(S,null,1));
-    await w.close();
-    localStorage.setItem(KEY+'.dirty','0');
-    localStorage.setItem(KEY+'.sync',String(Date.now()));
+    const done=await withSyncLock(async()=>{
+      pullLatest();
+      const chk=await checkSyncFile();
+      if(chk.conflict&&!force){syncConflict=chk.conflict;return false;}
+      if(chk.conflict)await stashOrDownload(chk.conflict.data?chk.txt:JSON.stringify({unreadable:chk.txt}),'上書きした連携ファイル');
+      if(!S.rev&&!save())return false;
+      const rev=S.rev,txt=JSON.stringify(S,null,1);
+      const w=await syncHandle.createWritable();
+      await w.write(txt);
+      await w.close();
+      localStorage.setItem(KEY+'.fileRev',rev);
+      localStorage.setItem(KEY+'.sync',String(Date.now()));
+      if(lsGet(KEY+'.rev')===rev)localStorage.setItem(KEY+'.dirty','0'); // 書き込み中に変更があれば未保存のまま残す
+      syncConflict=null;
+      return true;
+    });
     syncBusy=false;
     renderHead();
-    if(activeRight()==='setting'&&!$('ovl').classList.contains('on'))renderRight();
+    if(!done){if(manual&&syncConflict)syncChoiceSheet();return false;}
+    if(activeRight()==='setting'&&!isEditing())renderRight();
     if(manual)toast('同期ファイルへ保存しました');
     return true;
   }catch(e){
@@ -609,7 +748,7 @@ async function writeSyncFile(manual){
     return false;
   }
 }
-async function resumeSyncPerm(silent){
+async function resumeSyncPerm(silent,noReconcile){
   if(!syncHandle)return false;
   try{
     const p=await syncHandle.requestPermission({mode:'readwrite'});
@@ -618,7 +757,7 @@ async function resumeSyncPerm(silent){
     if(activeRight()==='setting')renderRight();
     if(p==='granted'){
       if(!silent)toast('同期を再開しました');
-      if(localStorage.getItem(KEY+'.dirty')==='1')await writeSyncFile(false);
+      if(!noReconcile)await reconcileSync();
       return true;
     }
     if(!silent)toast('ファイルへの書き込み許可が得られませんでした');
@@ -627,6 +766,19 @@ async function resumeSyncPerm(silent){
     if(!silent)toast('同期の再開に失敗しました');
     return false;
   }
+}
+/* 連携ファイルの内容に置き換える（いまの内容は控えに残す） */
+async function useFileData(j,msg){
+  pullLatest();
+  await stashOrDownload(JSON.stringify(S),'連携ファイルに置き換える前');
+  const fileRev=j.rev||'';
+  if(!j.rev)j.rev=uid();
+  try{localStorage.setItem(KEY,JSON.stringify(j));localStorage.setItem(KEY+'.rev',j.rev);}
+  catch(e){toast('読み込みに失敗しました（ブラウザの保存領域が足りません）');return false;}
+  S=j;myRev=j.rev;
+  localStorage.setItem(KEY+'.fileRev',fileRev);localStorage.setItem(KEY+'.dirty','0');localStorage.setItem(KEY+'.sync',String(Date.now()));
+  syncConflict=null;closeSheet();view=today();render();toast(msg);
+  return true;
 }
 async function linkNewSyncFile(){
   if(!hasFSA()){toast('このブラウザ環境ではファイル自動同期に対応していません');return;}
@@ -637,7 +789,7 @@ async function linkNewSyncFile(){
     });
     syncHandle=h;syncName=h.name||'TCCM_backup.json';syncPerm='granted';
     await idbPut('handles',{key:'sync',handle:h,name:syncName,linkedAt:Date.now()});
-    await writeSyncFile(true);
+    await writeSyncFile(true,true);
     render();
   }catch(e){if(e&&e.name!=='AbortError')toast('保存先の選択に失敗しました：'+(e.message||e));}
 }
@@ -677,20 +829,31 @@ async function linkExistingSyncFile(){
 async function reloadFromSyncFile(){
   if(!syncHandle)return;
   try{
-    if(syncPerm!=='granted'){const ok=await resumeSyncPerm(true);if(!ok)return;}
+    if(syncPerm!=='granted'){const ok=await resumeSyncPerm(true,true);if(!ok)return;}
     const f=await syncHandle.getFile();
     const j=normalizeData(JSON.parse(await f.text()));
     if(!j){toast('保存先ファイルが有効なバックアップ形式ではありません');return;}
-    ask('保存先ファイルの内容で現在のデータを置き換えます。よろしいですか？',()=>{
-      S=j;localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','0');
-      view=today();render();toast('保存先から再読込しました');
-    });
+    ask('保存先ファイルの内容で現在のデータを置き換えます。よろしいですか？',()=>useFileData(j,'保存先から再読込しました'));
   }catch(e){toast('再読込に失敗しました：'+(e.message||e));}
 }
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','1');}
-  catch(e){toast('保存に失敗しました');}
+  try{
+    const prev=localStorage.getItem(KEY);
+    if(prev&&localStorage.getItem(KEY+'.rev')!==myRev){
+      // 別のタブが先に保存していた：古い内容では上書きせず、最新を読み込む
+      stash(JSON.stringify(S),'保存しなかった古い画面の内容');
+      if(!pullLatest())throw new Error('latest data unreadable');
+      setTimeout(()=>{render();toast('別の画面で更新されていたため、最新の内容を読み込みました。直前の操作をもう一度行ってください');},60);
+      return false;
+    }
+    const now=Date.now();
+    if(prev&&now-(+localStorage.getItem(KEY+'.bk')||0)>BK_EVERY){localStorage.setItem(KEY+'.bk',String(now));stash(prev,'定期の控え',true);}
+    S.rev=uid();S.savedAt=now;
+    localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.rev',S.rev);localStorage.setItem(KEY+'.dirty','1');
+    myRev=S.rev;
+  }catch(e){toast('保存に失敗しました');return false;}
   scheduleAutoSync();
+  return true;
 }
 
 /* ---------- 日付・時刻 ---------- */
@@ -858,7 +1021,7 @@ if(typeof ui.repLabel!=='string')ui.repLabel='';
 const saveUi=()=>{try{localStorage.setItem(KEY+'.ui',JSON.stringify(ui));}catch(e){}};
 const activeRight=()=>isWide()?rtab:(tab==='today'?'':tab);
 
-function render(){
+function render(){needRender=false;
   if(view<'2000')view=today();
   const wide=isWide();
   document.body.classList.toggle('narrow',!wide);
@@ -907,6 +1070,7 @@ function syncBadgeHtml(clsExtra){
   if(syncPerm==='unsupported')return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="ブラウザ内 localStorage に保存中（File System Access API 非対応）"><i class="sdot"></i>ローカル保存</button>`;
   if(!syncHandle)return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="設定でローカル JSON 自動同期を設定できます"><i class="sdot"></i>同期未設定</button>`;
   if(syncPerm==='prompt'||syncPerm==='denied')return `<button class="syncbadge warn ${clsExtra}" data-act="syncresume" title="${esc(syncName)} への書き込み許可を再開">⚠ 同期を再開</button>`;
+  if(syncConflict)return `<button class="syncbadge warn ${clsExtra}" data-act="syncresolve" title="${esc(syncName)} が別の場所で変更されています">⚠ 新旧を確認</button>`;
   if(syncBusy)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="${esc(syncName)} へ保存中"><i class="sdot"></i>保存中…</button>`;
   if(dirty)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="クリックで ${esc(syncName)} へ今すぐ保存"><i class="sdot"></i>未保存</button>`;
   return `<button class="syncbadge ok ${clsExtra}" data-act="syncnow" title="同期先: ${esc(syncName)}（クリックで今すぐ保存）"><i class="sdot"></i>同期済</button>`;
@@ -2073,8 +2237,8 @@ async function closeTodoistTask(taskId,token){
   await todoistRequest(`/tasks/${encodeURIComponent(String(taskId))}/close`,token,{method:'POST'});
 }
 async function persistTccmDataBeforeTodoistClose(){
-  localStorage.setItem(KEY,JSON.stringify(S));
-  localStorage.setItem(KEY+'.dirty','1');
+  // 保存できなかったときは、Todoist 側を完了にせず中断する
+  if(!save())throw new Error('TCCM に保存できませんでした。もう一度取り込んでください');
   if(syncHandle&&syncPerm==='granted'&&S.settings.autoSync!==false){
     clearTimeout(syncTimer);syncTimer=null;
     await writeSyncFile(false);
@@ -2130,6 +2294,7 @@ async function importTodoistTasks(){
   try{
     const {projectMap,targets,retries}=await fetchTodoistImportTargets(creds.token);
     const tasks=[...targets,...retries];
+    pullLatest();
     if(!tasks.length){
       const msg=`取り込むタスク（「${TODOIST_PROJECT_NAME}」の今日＋期限切れ）はありませんでした`;
       todoistDiag={status:'ok',message:msg,detail:'',testedAt:Date.now(),count:0};
@@ -2464,6 +2629,7 @@ async function syncGithubIssues(){
   renderRight();
   try{
     const {cur,targets}=await fetchGithubTargetIssues(repo,token);
+    pullLatest();
     const repoLow=repo.toLowerCase();
     const keyPrefix=`gh:${repoLow}#`;
     const activeKeys=new Set();
@@ -3154,7 +3320,7 @@ function syncSettingHtml(){
   const permWarn=syncPerm==='prompt'||syncPerm==='denied';
   return `<div class="card"><div class="cb">
       <b>${esc(syncName)}</b>
-      <small>状態：${permWarn?'再許可が必要（クリックで再開）':syncBusy?'保存中…':dirty?'未保存の変更あり':'同期済み'} ／ 最終保存：${ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだ'}</small>
+      <small>状態：${permWarn?'再許可が必要（クリックで再開）':syncConflict?'連携ファイルとの新旧の確認が必要':syncBusy?'保存中…':dirty?'未保存の変更あり':'同期済み'} ／ 最終保存：${ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだ'}</small>
     </div></div>
     ${permWarn?'<div class="btns"><button class="btn pri" data-act="syncresume">同期を再開（クリックで許可）</button></div>':''}
     <div class="f"><label class="chk"><input type="checkbox" id="autoSync" ${S.settings.autoSync!==false?'checked':''}>変更時に連携ファイルへ自動で上書き保存する</label></div>
@@ -3409,7 +3575,7 @@ function renderSetting(){const st=S.settings;
   <h2>カレンダー (.ics)</h2><p class="hint">Google カレンダーや Outlook 等からエクスポートした <code>.ics</code> ファイルを読み込み、表示中の日（${view}）の予定をタスクとして取り込めます。</p>
   <div class="btns"><button class="btn" data-act="icsimport">.ics ファイルから予定を取り込む</button></div>
   <h2>データ（流帖 v1.13 互換）</h2><p class="hint">流帖（nagarecho）のバックアップ JSON をそのまま復元でき、TCCM から出力した JSON も互換性を保ちます。</p>
-  <div class="btns"><button class="btn" data-act="backup">バックアップ（JSON）</button><button class="btn" data-act="restore">復元（JSON）</button><button class="btn" data-act="csv">全記録を CSV で保存</button></div>
+  <div class="btns"><button class="btn" data-act="backup">バックアップ（JSON）</button><button class="btn" data-act="restore">復元（JSON）</button><button class="btn" data-act="bklist">以前の状態に戻す（自動控え）</button><button class="btn" data-act="csv">全記録を CSV で保存</button></div>
   <div class="btns"><button class="btn dan" data-act="wipe">すべて消去</button></div>
   <p class="hint">TCCM ${VER}　／　ショートカット：<kbd class="mono">N</kbd> タスク追加・<kbd class="mono">Esc</kbd> 閉じる</p></div>`;
   $('rbody').innerHTML=h;}
@@ -3900,6 +4066,11 @@ function copy(text,okMsg){
 }
 
 /* ---------- イベント ---------- */
+async function replaceAll(j,reason,msg){
+  pullLatest();await stashOrDownload(JSON.stringify(S),reason);
+  pullLatest();S=j;if(!save())return;
+  closeSheet();view=today();render();toast(msg);
+}
 const A={
  tab(d){tab=d.t;if(d.t!=='today'){rtab=d.t;ui.rtab=d.t;saveUi();}render();if(d.t==='today')$('pane-left').scrollTop=0;else $('rbody').scrollTop=0;},
  rtab(d){rtab=d.t;tab=d.t;ui.rtab=d.t;saveUi();renderRTabs();renderRight();$('rbody').scrollTop=0;},
@@ -4186,22 +4357,34 @@ const A={
  async syncload(){
   if(!pendingSyncHandle||!pendingSyncData){closeSheet();return;}
   syncHandle=pendingSyncHandle;syncName=syncHandle.name||'TCCM_backup.json';syncPerm='granted';
-  S=pendingSyncData;
+  const data=pendingSyncData;
   await idbPut('handles',{key:'sync',handle:syncHandle,name:syncName,linkedAt:Date.now()});
-  localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'.dirty','0');localStorage.setItem(KEY+'.sync',String(Date.now()));
-  closeSheet();view=today();render();toast('ファイルを読み込み同期連携しました');
+  await useFileData(data,'ファイルを読み込み同期連携しました');
  },
  async syncpush(){
   if(!pendingSyncHandle){closeSheet();return;}
   syncHandle=pendingSyncHandle;syncName=syncHandle.name||'TCCM_backup.json';syncPerm='granted';
   await idbPut('handles',{key:'sync',handle:syncHandle,name:syncName,linkedAt:Date.now()});
-  closeSheet();await writeSyncFile(true);render();
+  closeSheet();await writeSyncFile(true,true);render();
  },
  syncnow(){writeSyncFile(true);},
+ syncresolve(){syncChoiceSheet();},
+ async syncforce(){closeSheet();await writeSyncFile(true,true);},
+ async syncuse(){
+  try{const j=normalizeData(JSON.parse(await (await syncHandle.getFile()).text()));if(!j)throw new Error('形式が正しくありません');
+   await useFileData(j,'連携ファイルの内容を読み込みました');
+  }catch(e){toast('読み込みに失敗しました：'+(e.message||e));}
+ },
+ bklist(){backupSheet();},
+ async bkrestore(d){
+  let j=null;try{j=normalizeData(JSON.parse((await bkRun('readonly',st=>st.get(d.id))).raw));}catch(e){}
+  if(!j){toast('この控えは戻せません');return;}
+  ask('この控えの内容に戻します。よろしいですか？',()=>replaceAll(j,'控えから戻す前','控えの内容に戻しました'));
+ },
  syncresume(){resumeSyncPerm(false);},
  syncreload(){reloadFromSyncFile();},
  syncunlink(){ask('ローカル JSON ファイルとの同期連携を解除しますか？（PC上のファイルは削除されません）',async()=>{
-  clearTimeout(syncTimer);syncHandle=null;syncName='';syncPerm=hasFSA()?'none':'unsupported';
+  clearTimeout(syncTimer);syncConflict=null;syncHandle=null;syncName='';syncPerm=hasFSA()?'none':'unsupported';
   await idbDel('handles','sync');render();toast('同期連携を解除しました');});},
  extreg(){registerExtFile();},
  extreload(d){reloadExtFiles([d.id]);},
@@ -4237,11 +4420,16 @@ const A={
  backup(){saveFile('TCCM_backup_'+today()+'.json','application/json',JSON.stringify(S,null,1));},
  restore(){$('file').value='';$('file').click();},
  csv(){saveFile('TCCM_'+today()+'.csv','text/csv;charset=utf-8',csv());},
- wipe(){ask('すべてのデータを消去します。元に戻せません。よろしいですか？',()=>{S=defaults();save();view=today();render();toast('消去しました');});},
+ wipe(){ask('すべてのデータを自動控えも含めて消去します。元に戻せません。よろしいですか？',async()=>{
+  try{await bkRun('readwrite',st=>st.clear());localStorage.setItem(KEY+'.bk',String(Date.now()));}catch(e){}
+  pullLatest();S=defaults();if(!save())return;view=today();render();toast('消去しました');});},
  askyes(){$('ask').classList.remove('on');const f=askCb;askCb=null;if(f)f();},
  askno(){$('ask').classList.remove('on');askCb=null;}
 };
 
+/* 操作を処理する前に、別タブの最新内容を取り込む（capture で先に動かす） */
+for(const ev of ['click','change','pointerup'])document.addEventListener(ev,()=>{pullLatest();},true);
+window.addEventListener('storage',e=>{if(e.key===KEY+'.rev'&&pullLatest())softRender();});
 document.addEventListener('click',e=>{
   if(e.target===$('ovl')){closeSheet();return;}
   const el=e.target.closest('[data-act]');if(!el)return;
@@ -4263,7 +4451,7 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.rt){const r=S.routines.find(x=>x.id===e.target.dataset.rt);if(r){r.active=e.target.checked;save();const y=$('rbody').scrollTop;render();$('rbody').scrollTop=y;toast(r.active?'有効にしました':'停止しました');}return;}
   if(e.target.id==='optMulti'){S.settings.multi=e.target.checked;save();renderToday();return;}
   if(e.target.id==='optPrev'){S.settings.startFromPrev=e.target.checked;save();return;}
-  if(e.target.id==='autoSync'){S.settings.autoSync=e.target.checked;localStorage.setItem(KEY,JSON.stringify(S));return;}
+  if(e.target.id==='autoSync'){S.settings.autoSync=e.target.checked;save();return;}
   if(e.target.id==='gcalPrefixTime'){S.settings.gcalPrefixTime=e.target.checked;save();return;}
   if(e.target.id==='gcalAllDay'){S.settings.gcalAllDay=e.target.checked;save();return;}
   if(e.target.id==='gcalPreview'){S.settings.gcalPreview=e.target.checked;save();return;}
@@ -4329,7 +4517,7 @@ $('ifile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   const ta=$('f_bulk');if(ta){ta.value=t;bulkPreview();}};r.readAsArrayBuffer(f);});
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{
   const j=normalizeData(JSON.parse(r.result));if(!j)throw 0;
-  ask('現在のデータをバックアップの内容で置き換えます。よろしいですか？',()=>{S=j;save();view=today();render();toast('復元しました');});
+  ask('現在のデータをバックアップの内容で置き換えます。よろしいですか？',()=>replaceAll(j,'バックアップから復元する前','復元しました'));
 }catch(x){toast('TCCM / 流帖のバックアップファイルではありません');}};r.readAsText(f);});
 
 /* タスク・ルーチン並べ替えドラッグ */
@@ -4363,15 +4551,16 @@ window.addEventListener('resize',()=>{const w=isWide();if(w!==lastWide){lastWide
 
 /* ---------- 時計 ---------- */
 let lastDay=today(),lastMin=-1;
-setInterval(()=>{if(drag)return;const td=today();if(td!==lastDay){if(view===lastDay)view=td;lastDay=td;render();return;}
+setInterval(()=>{if(drag)return;pullLatest();softRender();const td=today();if(td!==lastDay){if(view===lastDay)view=td;lastDay=td;render();return;}
   document.querySelectorAll('.estb').forEach(b=>{const e=+b.dataset.e;b.hidden=!(e&&Date.now()-+b.dataset.s>=e*60000);});
   document.querySelectorAll('.el[data-s]').forEach(el=>{const ms=Date.now()-+el.dataset.s,e=+el.dataset.e;el.textContent=hms(ms);el.classList.toggle('over',!!e&&ms>e*60000);});
   const m=new Date().getMinutes();if(m!==lastMin){lastMin=m;if(!$('ovl').classList.contains('on')&&!dashMode&&(isWide()||tab==='today')){const y=$('pane-left').scrollTop;renderToday();renderHead();$('pane-left').scrollTop=y;if(activeRight()==='section'){const ry=$('rbody').scrollTop;renderRight();$('rbody').scrollTop=ry;}}else if(!$('ovl').classList.contains('on')&&!dashMode&&activeRight()==='section'){const ry=$('rbody').scrollTop;renderRight();renderHead();$('rbody').scrollTop=ry;}else renderHead();}
 },1000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(syncTimer){clearTimeout(syncTimer);syncTimer=null;writeSyncFile(false);}}
-  else if(!$('ovl').classList.contains('on'))render();
+  else{pullLatest();if(!$('ovl').classList.contains('on'))render();reconcileSync();}
 });
+window.addEventListener('focus',()=>{reconcileSync();});
 
 render();
 initFS();
