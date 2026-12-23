@@ -1622,6 +1622,15 @@ async function gcalRequest(action,params){
   }
   return data;
 }
+const GCAL_MODE_BREAK='会社休憩',GCAL_MODE_WORK='C_Work';
+/* 件名が「休憩」で終わる予定は「会社休憩」、それ以外は設定の既定モード（未設定なら「C_Work」）。無いモードは作らず空のまま名前だけ返す */
+function gcalModeFor(rawTitle){
+  const isBreak=/休憩$/.test(rawTitle);
+  if(!isBreak&&S.settings.gcalModeId&&mode(S.settings.gcalModeId))return{modeId:S.settings.gcalModeId,missing:''};
+  const name=isBreak?GCAL_MODE_BREAK:GCAL_MODE_WORK,low=name.toLowerCase();
+  const hit=S.modes.find(m=>String(m.name||'').trim().toLowerCase()===low);
+  return hit?{modeId:hit.id,missing:''}:{modeId:'',missing:name};
+}
 function gcalEventToTaskFields(ev){
   const allDay=!!ev.allDay;
   const rawTitle=String(ev.title||'(無題)').trim()||'(無題)';
@@ -1635,9 +1644,9 @@ function gcalEventToTaskFields(ev){
   if(ev.location)noteLines.push('場所: '+ev.location);
   if(ev.description)noteLines.push(ev.description);
   const projectId=(S.settings.gcalProjectId&&S.projects.some(p=>p.id===S.settings.gcalProjectId))?S.settings.gcalProjectId:'';
-  const modeId=(S.settings.gcalModeId&&S.modes.some(m=>m.id===S.settings.gcalModeId))?S.settings.gcalModeId:'';
+  const md=gcalModeFor(rawTitle);
   return{
-    name,est,section,projectId,modeId,
+    name,est,section,projectId,modeId:md.modeId,modeMissing:md.missing,
     note:noteLines.join('\n'),
     extApp:'GCal',
     extKey:'gcal:'+ev.uid,
@@ -1647,12 +1656,19 @@ function gcalEventToTaskFields(ev){
 function importGCalEvents(events,targetDate){
   const day=dayW(targetDate);
   let added=0,updated=0,skipped=0;
+  const missing=new Set();
   for(const ev of events){
     const f=gcalEventToTaskFields(ev);
     const ex=day.tasks.find(t=>t.extKey===f.extKey);
+    if(f.modeMissing&&!(ex&&ex.modeId))missing.add(f.modeMissing);
     if(ex){
+      // モードは空のときだけ補う（着手済み・完了済みも対象。手で選んだものは上書きしない）
+      const fillMode=!ex.modeId&&!!f.modeId;
+      if(fillMode)ex.modeId=f.modeId;
       if(!ex.start&&(ex.name!==f.name||ex.est!==f.est||ex.section!==f.section||ex.note!==f.note||ex.calBegin!==f.calBegin)){
         ex.name=f.name;ex.est=f.est;ex.section=f.section;ex.note=f.note;ex.calBegin=f.calBegin;
+        updated++;
+      }else if(fillMode){
         updated++;
       }else{
         skipped++;
@@ -1678,17 +1694,18 @@ function importGCalEvents(events,targetDate){
     added++;
   }
   if(added||updated)save();
-  return{added,updated,skipped};
+  return{added,updated,skipped,missingModes:[...missing]};
 }
 function gcalSummaryToast(res){
+  const warn=res.missingModes.length?'／モード'+res.missingModes.map(n=>'「'+n+'」').join('')+'が無いため、モードは空のままです':'';
   if(res.added||res.updated){
     const main=[];
     if(res.added)main.push(res.added+'件の予定を取り込みました');
     if(res.updated)main.push(res.updated+'件を更新しました');
     const sub=res.skipped?'（重複 '+res.skipped+'件スキップ）':'';
-    toast(main.join('・')+sub);
+    toast(main.join('・')+sub+warn);
   }else if(res.skipped){
-    toast('新しい予定はありませんでした（重複 '+res.skipped+'件スキップ）');
+    toast('新しい予定はありませんでした（重複 '+res.skipped+'件スキップ）'+warn);
   }else{
     toast('取り込む予定はありませんでした');
   }
@@ -1702,7 +1719,7 @@ function openGCalPreview(evs,targetDate){
     ${evs.map((ev,i)=>{
       const f=gcalEventToTaskFields(ev);
       const ex=day.tasks.find(t=>t.extKey===f.extKey);
-      const canUpd=ex&&!ex.start&&(ex.name!==f.name||ex.est!==f.est||ex.section!==f.section||ex.note!==f.note);
+      const canUpd=ex&&((!ex.modeId&&!!f.modeId)||(!ex.start&&(ex.name!==f.name||ex.est!==f.est||ex.section!==f.section||ex.note!==f.note)));
       const isDup=!!ex;
       const chk=(!isDup||canUpd)&&(!ev.allDay||allDayOpt);
       const badge=isDup?(canUpd?'<span class="tag upd">更新</span>':'<span class="tag dup">取込済</span>'):'<span class="tag new">新規</span>';
@@ -3251,6 +3268,7 @@ function gcalSettingHtml(){
       <div class="f"><label>既定プロジェクト</label><select id="gcalPrj">${prjOpts(st.gcalProjectId||'')}</select></div>
       <div class="f"><label>既定モード</label><select id="gcalMode">${modeOpts(st.gcalModeId||'')}</select></div>
     </div>
+    <p class="hint">既定モードが「（なし）」のときは「C_Work」で登録します。件名が「休憩」で終わる予定は、既定モードにかかわらず「会社休憩」にします（同じ名前のモードが無いときは空のまま）。</p>
     <details class="spec">
       <summary>GAS の設置手順（4 ステップ）とスクリプトのワンクリックコピー</summary>
       <ol class="hint" style="padding-left:20px;margin:8px 0">
