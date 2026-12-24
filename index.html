@@ -144,6 +144,8 @@ body.clip .runbar button{padding:6px 8px}
 .arr button{width:34px;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-size:14px}
 .arr button:hover{border-color:var(--sumi)}
 .task.drag,.card.drag{opacity:.35}
+.task.sel{background:#e4ebf1;box-shadow:inset 5px 0 0 var(--ai),inset 0 0 0 1.5px var(--ai)}
+.task.run.sel{background:#f9e9e3}
 .task.dropb{box-shadow:inset 0 3px 0 var(--shu)}
 .task.dropa{box-shadow:inset 0 -3px 0 var(--shu)}
 .card.dropb{box-shadow:0 -3px 0 var(--shu)}
@@ -215,6 +217,14 @@ h2:first-child{margin-top:0}
 .srow input[type=color]{width:46px;height:40px;padding:2px;flex:none}
 .srow button{flex:none;width:34px;height:38px;color:var(--shu);font-size:18px}
 .hint{font-size:12px;color:var(--usu);line-height:1.7;margin:6px 0}
+
+/* キーボード操作の一覧 */
+.keys{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:8px}
+.keys th{text-align:left;padding:8px 0 3px;font-size:12px;color:var(--usu);letter-spacing:.1em;border-bottom:1px solid var(--sumi)}
+.keys td{padding:4px 0;border-bottom:1px solid #e6dfcf;vertical-align:top;line-height:1.5}
+.keys td:first-child{width:47%;padding-right:10px}
+.keys kbd,.empty kbd{display:inline-block;min-width:22px;padding:0 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--paper);font-family:"Consolas","Roboto Mono",monospace;font-size:12.5px;line-height:1.55;text-align:center;white-space:nowrap}
+.sheet:focus{outline:none}
 
 /* External import UI */
 .dropzone{
@@ -1011,6 +1021,7 @@ function move(date,id,dir){const day=S.days[date];const list=sorted(day).filter(
 let tab='today',rtab='inbox',view=today(),range='7';
 let dashMode=false;
 const dash={preset:'7d',from:'',to:'',prj:'',sec:'',includeTodo:false,q:'',sort:'date_desc',inited:false};
+let selId='';
 let sortMode=false,rsortMode=false,drag=null,repQuery='';
 let ui={sec:'',hideDone:false,rtab:'inbox',secMode:'day',repFilter:'all',repLabel:''};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(KEY+'.ui'))||{});}catch(e){}
@@ -1102,11 +1113,11 @@ function renderHead(){const c=calc();const td=today();
 function taskRow(t,proj0,isT){const p=proj(t.projectId),mo=mode(t.modeId);const st=t.start?(t.end?'done':'run'):'todo';
   const a=st==='done'?act(t):0;const over=st==='done'&&t.est&&a>t.est;
   const meta=st==='done'?`${hm(t.start)}–${hm(t.end)}`:st==='run'?`${hm(t.start)}– 実行中`:(proj0?`予 ${hm(proj0)}`:'');
-  const btn=st==='done'?'✓':st==='run'?'■':'▶';
-  if(sortMode&&st==='todo')return `<div class="task todo" data-row="${t.id}"><button class="hd" data-hd="${t.id}">☰</button>
+  const btn=st==='done'?'✓':st==='run'?'■':'▶',sel=t.id===selId?' sel':'';
+  if(sortMode&&st==='todo')return `<div class="task todo${sel}" data-row="${t.id}" data-tid="${t.id}"><button class="hd" data-hd="${t.id}">☰</button>
    <div class="tb"><div class="tn">${t.routineId?'↻ ':''}${esc(t.name)}</div><div class="tm"><span class="num">${t.est||0}分${proj0?'・予 '+hm(proj0):''}</span></div></div>
    <div class="arr"><button data-act="mvrow" data-id="${t.id}" data-d="-1">↑</button><button data-act="mvrow" data-id="${t.id}" data-d="1">↓</button></div></div>`;
-  return `<div class="task ${st}"><button class="go" data-act="${st==='todo'?(isT?'start':view<today()?'rec':'edit'):st==='run'?'finish':'edit'}" data-id="${t.id}">${st==='todo'&&!isT&&view<today()?'✎':btn}</button>
+  return `<div class="task ${st}${sel}" data-tid="${t.id}"><button class="go" data-act="${st==='todo'?(isT?'start':view<today()?'rec':'edit'):st==='run'?'finish':'edit'}" data-id="${t.id}">${st==='todo'&&!isT&&view<today()?'✎':btn}</button>
    <div class="tb" data-act="edit" data-id="${t.id}"><div class="tn">${t.routineId?'↻ ':''}${esc(t.name)}</div>
    <div class="tm">${p?`<span class="pj" style="--c:${esc(p.color)}">${esc(p.name)}</span>`:''}${mo?`<span class="md" style="--c:${esc(mo.color)}">${esc(mo.name)}</span>`:''}${t.extApp?`<span class="extb">${esc(t.extApp)}</span>`:''}${st==='todo'&&t.calBegin?`<span class="num">定刻 ${hm(t.calBegin)}</span>`:''}<span class="num">${meta}</span></div></div>
    <div class="tt num">${st==='done'?`<b class="${over?'over':''}">${a}</b>/${t.est||0}分`:`<b>${t.est||0}</b>分`}</div></div>`;}
@@ -1122,9 +1133,9 @@ function renderToday(){const c=calc();const list=sorted(c.day);const td=today();
     h+=`<div class="banner" style="border-color:var(--ai)">過去の日です。✎ か「＋」で、開始・終了時刻を指定して記録できます${rm.length?`<button data-act="pastroutine">ルーチン${rm.length}件を追加</button>`:''}</div>`;}
   const SS=secs();if(ui.sec&&!SS.some(s=>s.id===ui.sec))ui.sec='';
   const nDone=list.filter(t=>t.start&&t.end).length;
-  h+=`<div class="chips flt"><button data-act="fsec" data-s="" class="${ui.sec?'':'on'}">すべて</button>${SS.map(s=>{const n=list.filter(t=>secIdx(t.section)===secIdx(s.id)&&!(t.start&&t.end)).length;return `<button data-act="fsec" data-s="${s.id}" class="${ui.sec===s.id?'on':''}">${esc(s.name)}${n?' '+n:''}</button>`;}).join('')}<span class="sp"></span><button data-act="gcalfetch" class="tg" id="gcalBtn" ${gcalBusy?'disabled':''}>${gcalBusy?'取得中…':'Google予定取得'}</button><button data-act="icsimport" class="tg">予定取込(.ics)</button><button data-act="multi" class="tg ${S.settings.multi?'on':''}">${S.settings.multi?'並行 ON':'並行'}</button><button data-act="sortmode" class="tg ${sortMode?'on':''}">${sortMode?'並べ替え終了':'並べ替え'}</button><button data-act="foldall" class="tg">${(ui.fold||[]).length?'すべて開く':'すべて畳む'}</button><button data-act="hidedone" class="tg ${ui.hideDone?'on':''}">${ui.hideDone?'完了を表示'+(nDone?' '+nDone:''):'完了を隠す'}</button></div>`;
+  h+=`<div class="chips flt"><button data-act="fsec" data-s="" class="${ui.sec?'':'on'}">すべて</button>${SS.map(s=>{const n=list.filter(t=>secIdx(t.section)===secIdx(s.id)&&!(t.start&&t.end)).length;return `<button data-act="fsec" data-s="${s.id}" class="${ui.sec===s.id?'on':''}">${esc(s.name)}${n?' '+n:''}</button>`;}).join('')}<span class="sp"></span><button data-act="gcalfetch" class="tg" id="gcalBtn" ${gcalBusy?'disabled':''}>${gcalBusy?'取得中…':'Google予定取得'}</button><button data-act="icsimport" class="tg">予定取込(.ics)</button><button data-act="multi" class="tg ${S.settings.multi?'on':''}">${S.settings.multi?'並行 ON':'並行'}</button><button data-act="sortmode" class="tg ${sortMode?'on':''}">${sortMode?'並べ替え終了':'並べ替え'}</button><button data-act="foldall" class="tg">${(ui.fold||[]).length?'すべて開く':'すべて畳む'}</button><button data-act="hidedone" class="tg ${ui.hideDone?'on':''}">${ui.hideDone?'完了を表示'+(nDone?' '+nDone:''):'完了を隠す'}</button><button data-act="keyhelp" class="tg" title="キーボード操作の一覧 (?)">キー一覧</button></div>`;
   if(sortMode)h+=`<p class="hint" style="margin:6px 14px 0">☰ をドラッグして上下に動かすか、↑↓ で順番を変えられます（未着手のタスクのみ）。</p>`;
-  if(!list.length)h+=`<div class="empty">まだタスクがありません。<br>「＋ タスク追加」（または <kbd class="mono">N</kbd> キー）から追加してください。</div>`;
+  if(!list.length)h+=`<div class="empty">まだタスクがありません。<br>「＋ タスク追加」（または <kbd class="mono">N</kbd> キー）から追加してください。<br><kbd class="mono">?</kbd> キーでキーボード操作の一覧を表示します。</div>`;
   let cur=c.cur,shown=0;const nowSec=c.isT?secAt(Date.now()).id:null;
   for(const s of SS){const all=list.filter(t=>secIdx(t.section)===secIdx(s.id));const vis=!ui.sec||ui.sec===s.id;
     const ts=ui.hideDone?all.filter(t=>!(t.start&&t.end)):all;
@@ -3577,7 +3588,7 @@ function renderSetting(){const st=S.settings;
   <h2>データ（流帖 v1.13 互換）</h2><p class="hint">流帖（nagarecho）のバックアップ JSON をそのまま復元でき、TCCM から出力した JSON も互換性を保ちます。</p>
   <div class="btns"><button class="btn" data-act="backup">バックアップ（JSON）</button><button class="btn" data-act="restore">復元（JSON）</button><button class="btn" data-act="bklist">以前の状態に戻す（自動控え）</button><button class="btn" data-act="csv">全記録を CSV で保存</button></div>
   <div class="btns"><button class="btn dan" data-act="wipe">すべて消去</button></div>
-  <p class="hint">TCCM ${VER}　／　ショートカット：<kbd class="mono">N</kbd> タスク追加・<kbd class="mono">Esc</kbd> 閉じる</p></div>`;
+  <p class="hint">TCCM ${VER}　／　ショートカット：<kbd class="mono">N</kbd> タスク追加・<kbd class="mono">Esc</kbd> 閉じる・<kbd class="mono">?</kbd> キーの一覧</p></div>`;
   $('rbody').innerHTML=h;}
 
 /* ---------- 実行ログ一覧・集計ダッシュボード ---------- */
@@ -3959,9 +3970,11 @@ function buildDashTsv(rows){
 }
 
 /* ---------- シート ---------- */
-function openSheet(h){$('sheet').innerHTML=h;$('ovl').classList.add('on');}
-function closeSheet(){$('ovl').classList.remove('on');$('sheet').innerHTML='';pendingSyncHandle=null;pendingSyncData=null;}
-let askCb=null;function ask(msg,cb){$('askmsg').textContent=msg;askCb=cb;$('ask').classList.add('on');}
+/* 小窓が開いている間は、後ろの画面へフォーカスが移らないようにする */
+function syncModal(){const a=$('ask').classList.contains('on'),o=a||$('ovl').classList.contains('on');$('app').inert=o;$('fab').inert=o;$('ovl').inert=a;}
+function openSheet(h){$('sheet').innerHTML=h;$('ovl').classList.add('on');syncModal();}
+function closeSheet(){$('ovl').classList.remove('on');syncModal();$('sheet').innerHTML='';pendingSyncHandle=null;pendingSyncData=null;}
+let askCb=null;function ask(msg,cb){$('askmsg').textContent=msg;askCb=cb;$('ask').classList.add('on');syncModal();$('ask').querySelector('[data-act=askno]').focus();}
 let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2400);}
 const prjOpts=sel=>`<option value="">（なし）</option>`+S.projects.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
 const modeOpts=sel=>`<option value="">（なし）</option>`+S.modes.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
@@ -4312,12 +4325,12 @@ const A={
   save();closeSheet();render();
   if(moved||(t.start&&t.end&&t.section!==prevSec)){const sc=S.settings.sections.find(x=>x.id===t.section);if(sc)toast('開始時刻に合わせて「'+sc.name+'」へ移動しました');}},
  mv(d){move(view,$('f_id').value,+d.d);render();toast(+d.d<0?'上へ移動':'下へ移動');},
- tomorrow(){const id=$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
- redo(){const t=findTask(view,$('f_id').value);if(!t)return;const td=today(),d=dayW(td);const nt={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)};if(t.extApp)nt.extApp=t.extApp;if(t.ghUrl)nt.ghUrl=t.ghUrl;if(t.ghNumber!=null)nt.ghNumber=t.ghNumber;if(t.ghRepo)nt.ghRepo=t.ghRepo;d.tasks.push(nt);save();closeSheet();view=td;render();toast('今日に追加しました');},
+ tomorrow(d){const id=d.id||$('f_id').value,t=findTask(view,id);if(!t)return;const nx=addDays(view,1);S.days[view].tasks=S.days[view].tasks.filter(x=>x!==t);const nd=dayW(nx);t.order=nextOrder(nd);nd.tasks.push(t);save();closeSheet();render();toast('翌日へ送りました');},
+ redo(d0){const t=findTask(view,d0.id||$('f_id').value);if(!t)return;const td=today(),d=dayW(td);const nt={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:secAt(Date.now()).id,start:null,end:null,note:'',routineId:null,order:nextOrder(d)};if(t.extApp)nt.extApp=t.extApp;if(t.ghUrl)nt.ghUrl=t.ghUrl;if(t.ghNumber!=null)nt.ghNumber=t.ghNumber;if(t.ghRepo)nt.ghRepo=t.ghRepo;d.tasks.push(nt);save();closeSheet();view=td;render();toast('今日に追加しました');return nt.id;},
  unstart(){const t=findTask(view,$('f_id').value);if(!t)return;t.start=null;t.end=null;save();closeSheet();render();},
  mkroutine(){const t=findTask(view,$('f_id').value);if(!t)return;const r={id:uid(),name:t.name,est:t.est,projectId:t.projectId,modeId:t.modeId||'',section:t.section,type:'daily',days:[],active:true,order:nextRoutineOrder()};S.routines.push(r);t.routineId=r.id;
   dayW(view).rdone.push(r.id);save();closeSheet();render();toast('ルーチン（毎日）に登録しました');},
- del(){const id=$('f_id').value;ask('このタスクを削除しますか？',()=>{const day=S.days[view];S.runs=S.runs.filter(x=>x.id!==id);day.tasks=day.tasks.filter(t=>t.id!==id);save();closeSheet();render();});},
+ del(d){const id=d.id||$('f_id').value;ask('このタスクを削除しますか？',()=>{const day=S.days[view],i=selRows().findIndex(r=>r.dataset.tid===id);S.runs=S.runs.filter(x=>x.id!==id);day.tasks=day.tasks.filter(t=>t.id!==id);save();closeSheet();render();if(id===selId)selNear(i);});},
  carry(){const td=today(),d=dayW(td);let n=0;for(let i=14;i>=1;i--){const od=S.days[addDays(td,-i)];if(!od)continue;const mv=od.tasks.filter(t=>!t.start&&!t.routineId);od.tasks=od.tasks.filter(t=>!mv.includes(t));
    for(const t of mv){t.order=nextOrder(d);t.section=secAt(Date.now()).id;d.tasks.push(t);n++;}}save();render();toast(n+'件を今日へ移しました');},
  redit(d){routineSheet(d.id);},
@@ -4423,8 +4436,9 @@ const A={
  wipe(){ask('すべてのデータを自動控えも含めて消去します。元に戻せません。よろしいですか？',async()=>{
   try{await bkRun('readwrite',st=>st.clear());localStorage.setItem(KEY+'.bk',String(Date.now()));}catch(e){}
   pullLatest();S=defaults();if(!save())return;view=today();render();toast('消去しました');});},
- askyes(){$('ask').classList.remove('on');const f=askCb;askCb=null;if(f)f();},
- askno(){$('ask').classList.remove('on');askCb=null;}
+ askyes(){$('ask').classList.remove('on');syncModal();const f=askCb;askCb=null;if(f)f();},
+ askno(){$('ask').classList.remove('on');syncModal();askCb=null;},
+ keyhelp(){keyHelpSheet();}
 };
 
 /* 操作を処理する前に、別タブの最新内容を取り込む（capture で先に動かす） */
@@ -4485,20 +4499,102 @@ document.addEventListener('input',e=>{
     if(cbtn)cbtn.disabled=!du;
   }
 });
+/* ---------- キーボード操作（TaskChute Cloud 2 を参考） ---------- */
+const selRows=()=>[...$('pane-left').querySelectorAll('.task[data-tid]')];
+const selRow=()=>selRows().find(r=>r.dataset.tid===selId)||null;
+const listShown=()=>!dashMode&&(isWide()||tab==='today');
+const isTyping=el=>!!el&&(['INPUT','TEXTAREA','SELECT'].includes(el.tagName)||el.isContentEditable);
+function selTo(id){
+  selId=id||'';
+  const rows=selRows();rows.forEach(r=>r.classList.toggle('sel',r.dataset.tid===selId));
+  const i=rows.findIndex(r=>r.dataset.tid===selId);if(i<0)return;
+  // 上に固定される実行中バーに隠れない位置までスクロールする
+  const p=$('pane-left'),pr=p.getBoundingClientRect(),b=rows[i].getBoundingClientRect(),rw=p.querySelector('.runwrap');
+  const top=pr.top+(rw?rw.offsetHeight:0)+34,bot=pr.bottom-12;
+  if(i===0)p.scrollTop=0;
+  if(i===0&&b.bottom+p.scrollTop<=bot)return;
+  if(b.top<top)p.scrollTop-=top-b.top;else if(b.bottom>bot)p.scrollTop+=Math.min(b.bottom-bot,b.top-top);
+}
+function selNear(i){const rows=selRows();selTo(rows.length?rows[Math.max(0,Math.min(i,rows.length-1))].dataset.tid:'');}
+/* 実行中 → 次の未着手 → 先頭 の順に、いまのタスクを選ぶ */
+function selNow(){const rows=selRows(),r=rows.find(x=>x.classList.contains('run'))||rows.find(x=>x.classList.contains('todo'))||rows[0];
+  if(r)selTo(r.dataset.tid);else toast('選べるタスクがありません');}
+function selStep(n){const rows=selRows(),i=rows.findIndex(r=>r.dataset.tid===selId);if(i<0)selNow();else selNear(i+n);}
+/* 操作で畳んだセクションへ移ったときは開いて、選んだタスクを見失わないようにする */
+function selShow(){const t=findTask(view,selId);
+  if(t&&!selRow()&&!sortMode){const sc=secs()[secIdx(t.section)].id;if((ui.fold||[]).includes(sc)){ui.fold=ui.fold.filter(x=>x!==sc);saveUi();renderToday();}}
+  selTo(selId);}
+function sheetFocus(fid){const el=$(fid)||$('f_name')||$('f_rs');if(el){el.focus();if(el.select)el.select();}}
+const KEY_HELP=[
+  ['選ぶ・表示する',[['↑ ↓|K J','タスクを選ぶ'],['.','実行中（なければ次）のタスクを選ぶ'],['← →|Alt+H Alt+L','前の日・次の日を表示'],['Alt+T','今日を表示'],['Esc','閉じる・入力をやめる・選択を外す'],['?','この一覧を表示・閉じる']]],
+  ['選んだタスク',[['S','開始・終了（左の丸いボタンと同じ）'],['Enter|E','編集'],['Shift+N','名前を編集'],['Shift+E','見積を編集'],['Shift+↑ Shift+↓|Shift+K Shift+J','順番を上・下へ（未着手のみ）'],['Shift+→|Shift+L','翌日へ送る（未着手のみ）'],['C','複製（未着手として今日に追加）'],['D D','削除（2 回押す。確認あり）']]],
+  ['追加',[['N|I','タスクを追加'],['Shift+I','割り込みを追加（すぐ開始）']]]];
+function keyHelpSheet(){
+  const ks=s=>s.split('|').map(g=>g.split(' ').map(k=>`<kbd>${esc(k)}</kbd>`).join(' ')).join(' ／ ');
+  openSheet(`<h3 id="keyhelp">キーボード操作</h3><table class="keys">${KEY_HELP.map(([h,l])=>`<tr><th colspan="2">${h}</th></tr>`+l.map(([k,v])=>`<tr><td>${ks(k)}</td><td>${v}</td></tr>`).join('')).join('')}</table>
+  <p class="hint">文字の入力中と小窓を開いている間は動きません。追加・編集の画面では、名前・見積・時刻の欄で Enter を押すと保存します。</p>
+  <div class="btns"><button class="btn" data-act="close">閉じる</button></div>`);
+  $('sheet').tabIndex=-1;$('sheet').scrollTop=0;$('sheet').focus();}
+let dPress={id:'',at:0},heldCode='';
+/* 選んだタスクへの操作。キー: 動き */
+const TK={
+  's':(t,row)=>{const b=row.querySelector('.go');if(!b){toast('並べ替えを終了してから開始してください');return;}b.click();if($('ovl').classList.contains('on'))sheetFocus();else selShow();},
+  'enter':t=>{editSheet(t.id);sheetFocus('f_name');},
+  'e':t=>{editSheet(t.id);sheetFocus('f_name');},
+  'shift+n':t=>{editSheet(t.id);sheetFocus('f_name');},
+  'shift+e':t=>{editSheet(t.id);sheetFocus('f_est');},
+  'shift+arrowup':t=>selMove(t,-1),'shift+k':t=>selMove(t,-1),
+  'shift+arrowdown':t=>selMove(t,1),'shift+j':t=>selMove(t,1),
+  'shift+arrowright':t=>selSend(t),'shift+l':t=>selSend(t),
+  'c':t=>{selId=A.redo({id:t.id});selShow();},
+  'd':t=>{const now=Date.now();if(dPress.id===t.id&&now-dPress.at<1500){dPress.id='';A.del({id:t.id});$('ask').querySelector('[data-act=askyes]').focus();}
+    else{dPress={id:t.id,at:now};toast('もう一度 D を押すと削除の確認を出します');}}
+};
+function selMove(t,dir){if(t.start){toast('順番を変えられるのは未着手のタスクだけです');return;}move(view,t.id,dir);render();selShow();}
+function selSend(t){if(t.start){toast('翌日へ送れるのは未着手のタスクだけです');return;}const i=selRows().findIndex(r=>r.dataset.tid===t.id);A.tomorrow({id:t.id});selNear(i);}
+const stepDay=n=>A.day({n});
+/* 一覧全体の操作。キー: 動き */
+const LK={
+  'arrowup':()=>selStep(-1),'k':()=>selStep(-1),'arrowdown':()=>selStep(1),'j':()=>selStep(1),'.':()=>selNow(),
+  'shift+i':()=>{if(view!==today()){toast('割り込みは今日の画面で追加できます');return;}addSheet();const n=$('f_now');if(n)n.checked=true;}
+};
+const DK={'arrowleft':()=>stepDay(-1),'alt+h':()=>stepDay(-1),'arrowright':()=>stepDay(1),'alt+l':()=>stepDay(1),'alt+t':()=>stepDay(0)};
+const REPEAT_OK=['arrowup','arrowdown','k','j','shift+arrowup','shift+arrowdown','shift+k','shift+j'];
+document.addEventListener('keyup',e=>{if(e.code===heldCode)heldCode='';});
 document.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&e.target.id==='f_name'){const b=$('sheet').querySelector('.btn.pri');if(b)b.click();return;}
+  if(e.isComposing||e.keyCode===229)return; // 日本語の変換中
+  if(e.repeat&&e.code===heldCode){e.preventDefault();return;} // 小窓を開いたキーの押し続けを、開いた先へ入れない
+  const askOn=$('ask').classList.contains('on'),ovlOn=$('ovl').classList.contains('on');
+  if(e.key==='Enter'&&e.repeat&&(askOn||ovlOn)&&e.target.tagName!=='TEXTAREA'){e.preventDefault();return;}
+  if(e.key==='Enter'&&['f_name','f_est','f_rs','f_re','f_st','f_en'].includes(e.target.id)){const b=$('sheet').querySelector('.btn.pri');if(b){e.preventDefault();b.click();}return;}
   if(e.key==='Escape'){
-    if($('ask').classList.contains('on')){A.askno();return;}
-    if($('ovl').classList.contains('on')){closeSheet();return;}
+    if(e.repeat)return;
+    if(askOn){A.askno();return;}
+    if(ovlOn){closeSheet();return;}
+    if(isTyping(e.target)){e.target.blur();return;}
     if(sortMode||rsortMode){sortMode=false;rsortMode=false;render();return;}
+    if(listShown()&&selId)selTo('');
+    return;
   }
-  if((e.key==='n'||e.key==='N')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-    const tag=(document.activeElement&&document.activeElement.tagName||'').toUpperCase();
-    if(['INPUT','TEXTAREA','SELECT'].includes(tag)||(document.activeElement&&document.activeElement.isContentEditable))return;
-    if($('ovl').classList.contains('on')||$('ask').classList.contains('on'))return;
-    e.preventDefault();addSheet();
-  }
+  if(drag||e.ctrlKey||e.metaKey||isTyping(e.target)||isTyping(document.activeElement))return;
+  if(e.key==='?'&&!e.altKey&&!askOn&&(!ovlOn||$('keyhelp'))){e.preventDefault();if(e.repeat)return;if(ovlOn)closeSheet();else keyHelpSheet();return;}
+  if(askOn||ovlOn)return;
+  const k=(e.altKey?'alt+':'')+(e.shiftKey?'shift+':'')+String(e.key||'').toLowerCase();
+  if(k==='enter'&&e.target.closest&&e.target.closest('button,a,summary'))return; // ボタンの上の Enter はそのボタンを押す
+  const add=k==='n'||k==='i',day=!dashMode&&DK[k],list=listShown()&&LK[k],task=listShown()&&TK[k];
+  if(k!=='d')dPress.id='';
+  if(!add&&!day&&!list&&!task)return;
+  e.preventDefault();
+  if(e.repeat&&!REPEAT_OK.includes(k))return;
+  if(pullLatest())render(); // 操作の前に、別タブの最新内容を取り込む
+  if(add)addSheet();
+  else if(day)day();
+  else if(list)list();
+  else{const row=selRow(),t=row&&findTask(view,selId);if(!t){toast('先に ↑ ↓ でタスクを選んでください');return;}task(t,row);}
+  if($('ovl').classList.contains('on')||$('ask').classList.contains('on'))heldCode=e.code;
 });
+/* マウスで触った行も選んだ行にする（続きをキーで操作できるように） */
+document.addEventListener('click',e=>{const r=e.target.closest('#pane-left .task[data-tid]');if(r&&selId!==r.dataset.tid){selId=r.dataset.tid;selRows().forEach(x=>x.classList.toggle('sel',x===r));}},true);
 
 /* Drag & drop for external JSON files */
 document.addEventListener('dragover',e=>{const dz=e.target.closest('#extdrop');if(dz){e.preventDefault();dz.classList.add('over');}});
