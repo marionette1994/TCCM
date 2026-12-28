@@ -441,6 +441,7 @@ body.narrow #pane-left.hide,body.narrow #pane-right.hide{display:none}
   header{padding:10px 20px}
   .hrow{flex-wrap:nowrap;gap:14px}
   .hrow .syncbadge.mob{display:none}
+  .hacts .syncbadge.warn{white-space:normal;word-break:keep-all;text-align:left}
   .datenav{margin-left:8px}
   .datenav .dpick{display:inline-block}
   .datenav .todaybtn{display:inline-flex;align-items:center}
@@ -660,15 +661,48 @@ async function initFS(){
   try{
     const rec=await idbGet('handles','sync');
     if(rec&&rec.handle){
+      syncPerm=await querySyncPerm(rec.handle);
       syncHandle=rec.handle;
       syncName=rec.name||rec.handle.name||'TCCM_backup.json';
-      syncPerm=await syncHandle.queryPermission({mode:'readwrite'});
     }
     extFiles=await idbAll('extFiles');
   }catch(e){syncPerm='none';}
   renderHead();
   if(activeRight()==='setting'||activeRight()==='ext')renderRight();
   await reconcileSync();
+}
+/* ---------- 同期先ファイルの許可 ----------
+   許可はページを開いたままでもブラウザに取り消されることがある。覚えている syncPerm を信じず、読み書きの前に確かめ直す。
+   許可が切れている間も save() は localStorage へ保存し、dirty=1（未同期）のまま残る */
+const permLost=()=>!!syncHandle&&syncPerm!=='granted'&&syncPerm!=='unsupported';
+const isPermError=e=>!!e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
+async function querySyncPerm(h){try{return await h.queryPermission({mode:'readwrite'});}catch(e){return 'prompt';}}
+function setSyncPerm(p,quiet){
+  const was=syncPerm;
+  if(was===p)return;
+  syncPerm=p;renderHead();
+  const box=$('syncset');if(box)box.innerHTML=syncSettingHtml(); // 設定タブの他の入力欄は消さない
+  if(was==='granted'&&!quiet)toast(`同期先ファイル（${syncName}）の許可が切れました。入力した内容はこのブラウザに保存しています。「同期を再開」を押すと、許可してファイルへ保存します`,8000);
+}
+/* いまの許可を確かめる（確認の画面は出さない） */
+async function refreshSyncPerm(quiet){
+  const h=syncHandle;if(!h)return false;
+  const p=await querySyncPerm(h);
+  if(h===syncHandle)setSyncPerm(p,quiet);
+  return syncPerm==='granted';
+}
+/* 許可が切れていれば、ブラウザの確認の画面を出して許可をもらう。クリックなどの操作の中から呼ぶ */
+async function ensureSyncPerm(){
+  const h=syncHandle;if(!h)return false;
+  if(await refreshSyncPerm(true))return true;
+  let p;
+  try{p=await h.requestPermission({mode:'readwrite'});}
+  catch(e){toast('同期先ファイルの許可を確認できませんでした。もう一度「同期を再開」を押してください（入力した内容はこのブラウザに保存しています）',8000);return false;}
+  if(h!==syncHandle)return false;
+  setSyncPerm(p,true);
+  if(p==='granted')return true;
+  toast('許可されなかったため、同期先ファイルへは保存していません（未同期）。入力した内容はこのブラウザに保存しています。確認の画面が出ないときは、ページを再読み込みして「同期を再開」を押してください',8000);
+  return false;
 }
 function scheduleAutoSync(){
   if(!syncHandle||syncPerm!=='granted'||S.settings.autoSync===false)return;
@@ -708,10 +742,10 @@ function syncChoiceSheet(){
 }
 /* 起動時・同期再開時・画面に戻ったときに、連携ファイルとの新旧を確かめる */
 async function reconcileSync(){
-  if(!syncHandle||syncPerm!=='granted')return;
+  if(!await refreshSyncPerm())return;
   try{
     await withSyncLock(async()=>{pullLatest();syncConflict=(await checkSyncFile()).conflict;});
-  }catch(e){return;}
+  }catch(e){if(isPermError(e))setSyncPerm('prompt');return;}
   renderHead();
   if(syncConflict){
     if(syncAsked!==syncConflict.key&&!isEditing()){syncAsked=syncConflict.key;syncChoiceSheet();}
@@ -721,12 +755,7 @@ async function reconcileSync(){
 }
 async function writeSyncFile(manual,force){
   if(!syncHandle)return false;
-  if(syncPerm!=='granted'){
-    if(manual){
-      const ok=await resumeSyncPerm(true,true);
-      if(!ok)return false;
-    }else return false;
-  }
+  if(!await (manual?ensureSyncPerm():refreshSyncPerm()))return false;
   syncBusy=true;renderHead();
   try{
     const done=await withSyncLock(async()=>{
@@ -753,27 +782,9 @@ async function writeSyncFile(manual,force){
     return true;
   }catch(e){
     syncBusy=false;
+    if(isPermError(e))setSyncPerm('prompt'); // 確かめた直後に切れた場合
+    else if(manual)toast('保存に失敗しました：'+(e.message||e));
     renderHead();
-    if(manual)toast('保存に失敗しました：'+(e.message||e));
-    return false;
-  }
-}
-async function resumeSyncPerm(silent,noReconcile){
-  if(!syncHandle)return false;
-  try{
-    const p=await syncHandle.requestPermission({mode:'readwrite'});
-    syncPerm=p;
-    renderHead();
-    if(activeRight()==='setting')renderRight();
-    if(p==='granted'){
-      if(!silent)toast('同期を再開しました');
-      if(!noReconcile)await reconcileSync();
-      return true;
-    }
-    if(!silent)toast('ファイルへの書き込み許可が得られませんでした');
-    return false;
-  }catch(e){
-    if(!silent)toast('同期の再開に失敗しました');
     return false;
   }
 }
@@ -839,7 +850,7 @@ async function linkExistingSyncFile(){
 async function reloadFromSyncFile(){
   if(!syncHandle)return;
   try{
-    if(syncPerm!=='granted'){const ok=await resumeSyncPerm(true,true);if(!ok)return;}
+    if(!await ensureSyncPerm())return;
     const f=await syncHandle.getFile();
     const j=normalizeData(JSON.parse(await f.text()));
     if(!j){toast('保存先ファイルが有効なバックアップ形式ではありません');return;}
@@ -1080,7 +1091,7 @@ function syncBadgeHtml(clsExtra){
   const dirty=localStorage.getItem(KEY+'.dirty')==='1';
   if(syncPerm==='unsupported')return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="ブラウザ内 localStorage に保存中（File System Access API 非対応）"><i class="sdot"></i>ローカル保存</button>`;
   if(!syncHandle)return `<button class="syncbadge ${clsExtra}" data-act="gosync" title="設定でローカル JSON 自動同期を設定できます"><i class="sdot"></i>同期未設定</button>`;
-  if(syncPerm==='prompt'||syncPerm==='denied')return `<button class="syncbadge warn ${clsExtra}" data-act="syncresume" title="${esc(syncName)} への書き込み許可を再開">⚠ 同期を再開</button>`;
+  if(permLost())return `<button class="syncbadge warn ${clsExtra}" data-act="syncresume" title="同期先ファイル（${esc(syncName)}）の許可が切れています。${dirty?'未同期の変更があります（このブラウザには保存済み）。':''}クリックで許可して保存します">⚠ ${dirty?'未同期・':''}許可切れ：同期を再開</button>`;
   if(syncConflict)return `<button class="syncbadge warn ${clsExtra}" data-act="syncresolve" title="${esc(syncName)} が別の場所で変更されています">⚠ 新旧を確認</button>`;
   if(syncBusy)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="${esc(syncName)} へ保存中"><i class="sdot"></i>保存中…</button>`;
   if(dirty)return `<button class="syncbadge dirty ${clsExtra}" data-act="syncnow" title="クリックで ${esc(syncName)} へ今すぐ保存"><i class="sdot"></i>未保存</button>`;
@@ -3328,12 +3339,12 @@ function syncSettingHtml(){
         <button class="btn" data-act="synclinkexist">既存の JSON ファイルと同期連携</button>
       </div>`;
   }
-  const permWarn=syncPerm==='prompt'||syncPerm==='denied';
+  const permWarn=permLost();
   return `<div class="card"><div class="cb">
       <b>${esc(syncName)}</b>
-      <small>状態：${permWarn?'再許可が必要（クリックで再開）':syncConflict?'連携ファイルとの新旧の確認が必要':syncBusy?'保存中…':dirty?'未保存の変更あり':'同期済み'} ／ 最終保存：${ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだ'}</small>
+      <small>状態：${permWarn?'同期先ファイルの許可が切れています'+(dirty?'（未同期の変更あり）':''):syncConflict?'連携ファイルとの新旧の確認が必要':syncBusy?'保存中…':dirty?'未保存の変更あり':'同期済み'} ／ 最終保存：${ts?new Date(ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'まだ'}</small>
     </div></div>
-    ${permWarn?'<div class="btns"><button class="btn pri" data-act="syncresume">同期を再開（クリックで許可）</button></div>':''}
+    ${permWarn?'<p class="hint">許可が切れている間も、入力した内容はこのブラウザに保存しています。下のボタンで許可すると、そのままファイルへ保存します。</p><div class="btns"><button class="btn pri" data-act="syncresume">同期を再開（クリックで許可）</button></div>':''}
     <div class="f"><label class="chk"><input type="checkbox" id="autoSync" ${S.settings.autoSync!==false?'checked':''}>変更時に連携ファイルへ自動で上書き保存する</label></div>
     <div class="btns">
       <button class="btn pri" data-act="syncnow">今すぐ保存</button>
@@ -3568,7 +3579,7 @@ function githubSettingHtml(){
 }
 function renderSetting(){const st=S.settings;
   let h=`<div class="pad">
-  <h2>ローカル JSON 自動同期</h2>${syncSettingHtml()}
+  <h2>ローカル JSON 自動同期</h2><div id="syncset">${syncSettingHtml()}</div>
   ${gcalSettingHtml()}
   ${todoistSettingHtml()}
   ${githubSettingHtml()}
@@ -3975,7 +3986,7 @@ function syncModal(){const a=$('ask').classList.contains('on'),o=a||$('ovl').cla
 function openSheet(h){$('sheet').innerHTML=h;$('ovl').classList.add('on');syncModal();}
 function closeSheet(){$('ovl').classList.remove('on');syncModal();$('sheet').innerHTML='';pendingSyncHandle=null;pendingSyncData=null;}
 let askCb=null;function ask(msg,cb){$('askmsg').textContent=msg;askCb=cb;$('ask').classList.add('on');syncModal();$('ask').querySelector('[data-act=askno]').focus();}
-let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2400);}
+let tt;function toast(m,ms=2400){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),ms);}
 const prjOpts=sel=>`<option value="">（なし）</option>`+S.projects.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
 const modeOpts=sel=>`<option value="">（なし）</option>`+S.modes.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
 const secOpts=sel=>secs().map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}（${s.start}〜）</option>`).join('');
@@ -4384,6 +4395,7 @@ const A={
  syncresolve(){syncChoiceSheet();},
  async syncforce(){closeSheet();await writeSyncFile(true,true);},
  async syncuse(){
+  if(!await ensureSyncPerm())return;
   try{const j=normalizeData(JSON.parse(await (await syncHandle.getFile()).text()));if(!j)throw new Error('形式が正しくありません');
    await useFileData(j,'連携ファイルの内容を読み込みました');
   }catch(e){toast('読み込みに失敗しました：'+(e.message||e));}
@@ -4394,7 +4406,7 @@ const A={
   if(!j){toast('この控えは戻せません');return;}
   ask('この控えの内容に戻します。よろしいですか？',()=>replaceAll(j,'控えから戻す前','控えの内容に戻しました'));
  },
- syncresume(){resumeSyncPerm(false);},
+ syncresume(){writeSyncFile(true);},
  syncreload(){reloadFromSyncFile();},
  syncunlink(){ask('ローカル JSON ファイルとの同期連携を解除しますか？（PC上のファイルは削除されません）',async()=>{
   clearTimeout(syncTimer);syncConflict=null;syncHandle=null;syncName='';syncPerm=hasFSA()?'none':'unsupported';
